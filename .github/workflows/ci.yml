@@ -1,0 +1,24 @@
+name: Verify Rul Extension Modules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-modules:
+    name: O(N) Module Verifier (rul check --module)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rul Toolchain
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/rul-lang/rul/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Verify all extension packages
+        run: |
+          rul version
+          rul check --module csv/csv.rul
+          rul check --module zip/zip.rul
+          rul check --module smtp/smtp.rul

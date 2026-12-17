@@ -1,0 +1,9 @@
+[package]
+name = "zip"
+version = "0.1.0"
+repository = "https://github.com/rul-lang/rul-ext"
+subdir = "zip"
+entry_module = "zip.rul"
+cap = "0x408"
+stdlib_deps = []
+description = "PKWARE APPNOTE ZIP reader & streaming DEFLATE extractor with ZIP-Slip, zip-bomb & CRC-32 guards (worker_safe=true)"

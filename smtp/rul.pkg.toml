@@ -1,0 +1,9 @@
+[package]
+name = "smtp"
+version = "0.1.0"
+repository = "https://github.com/rul-lang/rul-ext"
+subdir = "smtp"
+entry_module = "smtp.rul"
+cap = "0x408"
+stdlib_deps = ["tls", "base64"]
+description = "RFC 5321/4954/3207/5322/2047 SMTP client (STARTTLS, implicit TLS, AUTH PLAIN/LOGIN, UTF-8 Subject)"

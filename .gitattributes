@@ -1,0 +1,2 @@
+*.rul text eol=lf linguist-language=Rul
+*.rl binary diff=rul
