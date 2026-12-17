@@ -40,7 +40,7 @@ rul link csv/csv.rul src/main.rul -o build/app.rl
 rul link /path/to/rul/stdlib/tls.rul /path/to/rul/stdlib/base64.rul smtp/smtp.rul src/main.rul -o build/mailer.rl
 ```
 
-*(Decentralized `rul add github.com/rul-lang/rul-ext/<pkg>@<tag>` manifest & `rul-mcp` auto-discovery support is tracked via the `v1.4` Package Management RFC on [`rul-lang/rul` Discussions](https://github.com/rul-lang/rul/discussions)).*
+*(Decentralized `rul add github.com/rul-lang/rul-ext/<pkg>@<tag>` manifest & `rul-mcp` auto-discovery support is tracked via the `v1.4` Package Management RFC on [`rul-lang/rul` Discussions](https://github.com/rul-lang/rul/discussions/103)).*
 
 ## License
 
