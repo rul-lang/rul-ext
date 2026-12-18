@@ -1,0 +1,869 @@
+# Rul v1.3.1 Extension Package (`rul-lang/rul-ext`): ISO-8601 UTC <-> Unix s/ms (`time_iso`, CAP_NONE, Bounded LoopBound)
+#
+# Zero-syscall, zero-FFI, zero-new-opcode bidirectional converter between Unix timestamps
+# (seconds and milliseconds) and ISO-8601 UTC strings over Plain lo=0 regions
+# (TaskSpawn worker-safe and Section 5d RLFX shared-library-safe).
+#
+# Calendar & Range:
+#   - Proleptic Gregorian calendar from 0000-01-01T00:00:00Z through 9999-12-31T23:59:59(.999)Z:
+#       * Unix seconds:      -62167219200 ..= 253402300799
+#       * Unix milliseconds: -62167219200000 ..= 253402300799999
+#   - O(1) civil_from_days / days_from_civil arithmetic (Howard Hinnant algorithm) with
+#     Euclidean floor division for negative timestamps (e.g. -1 ms -> 1969-12-31T23:59:59.999Z,
+#     -1000 ms -> 1969-12-31T23:59:59.000Z).
+#   - Strict ISO-8601 grammar for `time_iso::parse`:
+#       YYYY-MM-DDTHH:MM:SS[.f{1,9}](Z|[+-]HH:MM)
+#     * Uppercase 'T' and 'Z' only; no leading/trailing whitespace or extra bytes.
+#     * Optional fractional seconds accept 1..=9 ASCII digits and truncate to milliseconds.
+#     * Timezone offset accepts 'Z' or '+HH:MM'/'-HH:MM' with HH in 00..=23 and MM in 00..=59
+#       (including '+00:00' and '-00:00'); UTC = local - offset must remain in 0000..=9999.
+#     * Calendar validation enforces leap years (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)),
+#       per-month day counts, hours 00..=23, minutes 00..=59, seconds 00..=59 (no leap second 60).
+#
+# Regions (all Plain, lo=0):
+#   - time_iso.src  (slot 0, u8:plain,  0..65536): input ISO-8601 ASCII bytes for `time_iso::parse`
+#   - time_iso.out  (slot 1, u8:plain,  0..64):    formatted ISO-8601 UTC output bytes (20 or 24 B)
+#   - time_iso.meta (slot 2, i64:plain, 0..16):    [0]=parsed_sec, [1]=parsed_ms,
+#                                                  [2]=parsed_tz_offset_sec,
+#                                                  [3]=out_len, [4]=last_error
+#
+# Error codes (<0, also stored in time_iso.meta[4] / time_iso::last_error()):
+#   -  0: TIME_ISO_OK
+#   - -1: TIME_ISO_ERR_INVALID_RANGE   (negative src_off, src_len <= 0, or out-of-bounds span)
+#   - -2: TIME_ISO_ERR_TOO_SHORT       (input shorter than 20 bytes)
+#   - -3: TIME_ISO_ERR_INVALID_FORMAT  (bad separator '-', 'T', ':' or non-digit in fixed fields)
+#   - -4: TIME_ISO_ERR_INVALID_DATE    (month outside 01..=12 or day invalid for month/leap year)
+#   - -5: TIME_ISO_ERR_INVALID_TIME    (hour > 23, minute > 59, or second > 59)
+#   - -6: TIME_ISO_ERR_INVALID_FRAC    ('.' not followed by 1..=9 ASCII digits)
+#   - -7: TIME_ISO_ERR_INVALID_TZ      (missing/malformed 'Z' or '+-HH:MM', or HH > 23 / MM > 59)
+#   - -8: TIME_ISO_ERR_TRAILING_BYTES  (unexpected extra bytes after valid timezone suffix)
+#   - -9: TIME_ISO_ERR_OUT_OF_RANGE    (timestamp or UTC-adjusted parse result outside 0000..=9999)
+#
+# Exported functions:
+#   - time_iso::init() -> 0
+#   - time_iso::is_leap_year(year) -> 1 or 0
+#   - time_iso::days_in_month(year, month) -> 28..=31 or 0
+#   - time_iso::days_from_civil(year, month, day) -> i64
+#   - time_iso::format_sec(unix_sec) -> 20 or <0
+#   - time_iso::format_ms(unix_ms) -> 24 or <0
+#   - time_iso::parse(src_off, src_len) -> 0 or <0
+#   - time_iso::parsed_sec() -> i64
+#   - time_iso::parsed_ms() -> i64
+#   - time_iso::parsed_tz_offset_sec() -> i64
+#   - time_iso::out_len() -> i64
+#   - time_iso::last_error() -> 0 or <0
+
+cap 0x0
+default fg=0 pol=l1
+
+const TIME_ISO_MAX_SRC_BYTES = 65536
+const TIME_ISO_INIT_SRC_BYTES = 4096
+const TIME_ISO_OUT_CAP = 64
+const TIME_ISO_META_WORDS = 16
+
+const TIME_ISO_SEC_LEN = 20
+const TIME_ISO_MS_LEN = 24
+const TIME_ISO_MAX_FRAC_DIGITS = 9
+
+const TIME_ISO_MIN_UNIX_SEC = -62167219200
+const TIME_ISO_MAX_UNIX_SEC = 253402300799
+const TIME_ISO_MIN_UNIX_MS = -62167219200000
+const TIME_ISO_MAX_UNIX_MS = 253402300799999
+
+const SEC_PER_DAY = 86400
+const SEC_PER_HOUR = 3600
+const SEC_PER_MIN = 60
+const MS_PER_SEC = 1000
+
+const META_PARSED_SEC = 0
+const META_PARSED_MS = 1
+const META_PARSED_TZ_OFFSET_SEC = 2
+const META_OUT_LEN = 3
+const META_LAST_ERROR = 4
+
+const CH_PLUS = 43
+const CH_MINUS = 45
+const CH_DOT = 46
+const CH_ZERO = 48
+const CH_NINE = 57
+const CH_COLON = 58
+const CH_T = 84
+const CH_Z = 90
+
+const TIME_ISO_OK = 0
+const TIME_ISO_ERR_INVALID_RANGE = -1
+const TIME_ISO_ERR_TOO_SHORT = -2
+const TIME_ISO_ERR_INVALID_FORMAT = -3
+const TIME_ISO_ERR_INVALID_DATE = -4
+const TIME_ISO_ERR_INVALID_TIME = -5
+const TIME_ISO_ERR_INVALID_FRAC = -6
+const TIME_ISO_ERR_INVALID_TZ = -7
+const TIME_ISO_ERR_TRAILING_BYTES = -8
+const TIME_ISO_ERR_OUT_OF_RANGE = -9
+
+export region time_iso.src 0
+export region time_iso.out 1
+export region time_iso.meta 2
+
+export func time_iso::init 7
+export func time_iso::is_leap_year 8
+export func time_iso::days_in_month 9
+export func time_iso::days_from_civil 10
+export func time_iso::format_sec 11
+export func time_iso::format_ms 12
+export func time_iso::parse 13
+export func time_iso::parsed_sec 14
+export func time_iso::parsed_ms 15
+export func time_iso::parsed_tz_offset_sec 16
+export func time_iso::out_len 17
+export func time_iso::last_error 18
+
+# Proof 1: bounded fractional-second digit scan (max 9 digits + 1 overflow/terminator probe)
+proof 1 rule=loop_bound target=0 lo=0 hi=16 witness=0
+proof 2 rule=region_decl target=0 lo=0 hi=TIME_ISO_MAX_SRC_BYTES witness=u8:plain
+proof 3 rule=region_decl target=1 lo=0 hi=TIME_ISO_OUT_CAP witness=u8:plain
+proof 4 rule=region_decl target=2 lo=0 hi=TIME_ISO_META_WORDS witness=i64:plain
+
+proof 5 rule=func_sig target=0 lo=0 hi=0 witness=i64
+proof 6 rule=func_sig target=1 lo=2 hi=i64,i64 witness=i64
+proof 7 rule=func_sig target=2 lo=2 hi=i64,i64 witness=i64
+proof 8 rule=func_sig target=3 lo=1 hi=i64 witness=i64
+proof 9 rule=func_sig target=4 lo=1 hi=i64 witness=i64
+proof 10 rule=func_sig target=5 lo=1 hi=i64 witness=i64
+proof 11 rule=func_sig target=6 lo=1 hi=i64 witness=i64
+proof 12 rule=func_sig target=7 lo=0 hi=0 witness=i64
+proof 13 rule=func_sig target=8 lo=1 hi=i64 witness=i64
+proof 14 rule=func_sig target=9 lo=2 hi=i64,i64 witness=i64
+proof 15 rule=func_sig target=10 lo=3 hi=i64,i64,i64 witness=i64
+proof 16 rule=func_sig target=11 lo=1 hi=i64 witness=i64
+proof 17 rule=func_sig target=12 lo=1 hi=i64 witness=i64
+proof 18 rule=func_sig target=13 lo=2 hi=i64,i64 witness=i64
+proof 19 rule=func_sig target=14 lo=0 hi=0 witness=i64
+proof 20 rule=func_sig target=15 lo=0 hi=0 witness=i64
+proof 21 rule=func_sig target=16 lo=0 hi=0 witness=i64
+proof 22 rule=func_sig target=17 lo=0 hi=0 witness=i64
+proof 23 rule=func_sig target=18 lo=0 hi=0 witness=i64
+
+proof 24 rule=func_region_effect func=8 slot=none pre=owned post=owned
+proof 25 rule=func_region_effect func=9 slot=none pre=owned post=owned
+proof 26 rule=func_region_effect func=10 slot=none pre=owned post=owned
+
+func_region_effect func=0 slots=0..=2 pre=owned post=owned
+func_region_effect func=1 slots=1 pre=owned post=owned
+func_region_effect func=2 slots=1 pre=owned post=owned
+func_region_effect func=3 slots=1 pre=owned post=owned
+func_region_effect func=4 slots=0 pre=owned post=owned
+func_region_effect func=5 slots=0 pre=owned post=owned
+func_region_effect func=6 slots=2 pre=owned post=owned
+func_region_effect func=7 slots=0..=2 pre=owned post=owned
+func_region_effect func=11 slots=0..=2 pre=owned post=owned
+func_region_effect func=12 slots=0..=2 pre=owned post=owned
+func_region_effect func=13 slots=0..=2 pre=owned post=owned
+func_region_effect func=14 slots=2 pre=owned post=owned
+func_region_effect func=15 slots=2 pre=owned post=owned
+func_region_effect func=16 slots=2 pre=owned post=owned
+func_region_effect func=17 slots=2 pre=owned post=owned
+func_region_effect func=18 slots=2 pre=owned post=owned
+
+# func 0: internal ensure_init() -> 0
+Func 0
+$r0 = RegionLen 0
+$z0 = CmpEq $r0 0
+If $z0
+  RegionNew u8x1 0 TIME_ISO_INIT_SRC_BYTES
+End
+$r1 = RegionLen 1
+$lt1 = CmpLt $r1 TIME_ISO_OUT_CAP
+If $lt1
+  RegionNew u8x1 1 TIME_ISO_OUT_CAP
+End
+$r2 = RegionLen 2
+$lt2 = CmpLt $r2 TIME_ISO_META_WORDS
+If $lt2
+  RegionNew i64x1 2 TIME_ISO_META_WORDS
+  RegionStore 2 META_PARSED_SEC 0
+  RegionStore 2 META_PARSED_MS 0
+  RegionStore 2 META_PARSED_TZ_OFFSET_SEC 0
+  RegionStore 2 META_OUT_LEN 0
+  RegionStore 2 META_LAST_ERROR TIME_ISO_OK
+End
+$ok0 = ConstI64 0
+End $ok0
+
+# func 1: internal write_2digits(out_off, val) -> 0
+Func 1
+local %off = 0
+local %val = 1
+$d0 = Div %val 10
+$d1 = Rem %val 10
+$c0 = Add $d0 CH_ZERO
+$c1 = Add $d1 CH_ZERO
+$b0 = Cast u8x1 $c0
+$b1 = Cast u8x1 $c1
+$off1 = Add %off 1
+RegionStore u8x1 1 %off $b0
+RegionStore u8x1 1 $off1 $b1
+$ok1 = ConstI64 0
+End $ok1
+
+# func 2: internal write_4digits(out_off, val) -> 0
+Func 2
+local %off = 0
+local %val = 1
+$hi = Div %val 100
+$lo = Rem %val 100
+_ = Call 1(%off, $hi)
+$off2 = Add %off 2
+_ = Call 1($off2, $lo)
+$ok2 = ConstI64 0
+End $ok2
+
+# func 3: internal format_core_sec(unix_sec) -> 0
+# Writes "YYYY-MM-DDTHH:MM:SS" (19 bytes) into time_iso.out[0..19].
+# Precondition: unix_sec in [TIME_ISO_MIN_UNIX_SEC, TIME_ISO_MAX_UNIX_SEC].
+Func 3
+local %unix_sec = 0
+local %days = 1
+local %sod = 2
+local %z = 3
+local %z_adj = 4
+local %y = 5
+local %m = 6
+
+# Euclidean floor division by 86400
+%days = Div %unix_sec SEC_PER_DAY
+%sod = Rem %unix_sec SEC_PER_DAY
+$neg_sod = CmpLt %sod 0
+If $neg_sod
+  %days = Sub %days 1
+  %sod = Add %sod SEC_PER_DAY
+End
+
+# Howard Hinnant civil_from_days(days)
+%z = Add %days 719468
+%z_adj = %z
+$neg_z = CmpLt %z 0
+If $neg_z
+  %z_adj = Sub %z 146096
+End
+$era = Div %z_adj 146097
+$era_days = Mul $era 146097
+$doe = Sub %z $era_days
+$d1460 = Div $doe 1460
+$d36524 = Div $doe 36524
+$d146096 = Div $doe 146096
+$t1 = Sub $doe $d1460
+$t2 = Add $t1 $d36524
+$t3 = Sub $t2 $d146096
+$yoe = Div $t3 365
+$era400 = Mul $era 400
+%y = Add $yoe $era400
+$y365 = Mul $yoe 365
+$y4 = Div $yoe 4
+$y100 = Div $yoe 100
+$y_base1 = Add $y365 $y4
+$y_base = Sub $y_base1 $y100
+$doy = Sub $doe $y_base
+$mp_num1 = Mul $doy 5
+$mp_num = Add $mp_num1 2
+$mp = Div $mp_num 153
+$d_num1 = Mul $mp 153
+$d_num = Add $d_num1 2
+$d_sub = Div $d_num 5
+$d_tmp = Sub $doy $d_sub
+$d = Add $d_tmp 1
+
+$mp_lt10 = CmpLt $mp 10
+If $mp_lt10
+  %m = Add $mp 3
+Else
+  %m = Sub $mp 9
+  %y = Add %y 1
+End
+
+# Time-of-day components from sod in 0..=86399
+$hh = Div %sod SEC_PER_HOUR
+$rem_h = Rem %sod SEC_PER_HOUR
+$mm = Div $rem_h SEC_PER_MIN
+$ss = Rem $rem_h SEC_PER_MIN
+
+# Emit YYYY-MM-DDTHH:MM:SS
+$dash_u8 = Cast u8x1 CH_MINUS
+$t_u8 = Cast u8x1 CH_T
+$colon_u8 = Cast u8x1 CH_COLON
+_ = Call 2(0, %y)
+RegionStore u8x1 1 4 $dash_u8
+_ = Call 1(5, %m)
+RegionStore u8x1 1 7 $dash_u8
+_ = Call 1(8, $d)
+RegionStore u8x1 1 10 $t_u8
+_ = Call 1(11, $hh)
+RegionStore u8x1 1 13 $colon_u8
+_ = Call 1(14, $mm)
+RegionStore u8x1 1 16 $colon_u8
+_ = Call 1(17, $ss)
+
+$ok3 = ConstI64 0
+End $ok3
+
+# func 4: internal parse_digit(off) -> 0..=9 or -1
+Func 4
+local %off = 0
+$bu = RegionLoad u8x1 0 %off
+$bi = Cast $bu
+$lt0 = CmpLt $bi CH_ZERO
+$gt9 = CmpGt $bi CH_NINE
+$bad = MaskOr $lt0 $gt9
+If $bad
+  Return -1
+End
+$d = Sub $bi CH_ZERO
+End $d
+
+# func 5: internal parse_2digits(off) -> 0..=99 or -1
+Func 5
+local %off = 0
+$d0 = Call 4(%off)
+$b0 = CmpLt $d0 0
+If $b0
+  Return -1
+End
+$off1 = Add %off 1
+$d1 = Call 4($off1)
+$b1 = CmpLt $d1 0
+If $b1
+  Return -1
+End
+$tens = Mul $d0 10
+$val = Add $tens $d1
+End $val
+
+# func 6: internal fail_parse(err_code) -> err_code
+Func 6
+local %err = 0
+RegionStore 2 META_PARSED_SEC 0
+RegionStore 2 META_PARSED_MS 0
+RegionStore 2 META_PARSED_TZ_OFFSET_SEC 0
+RegionStore 2 META_LAST_ERROR %err
+$ret6 = LocalGet 0
+End $ret6
+
+# func 7: time_iso::init() -> 0
+$fn_init = Func time_iso::init
+_ = Call 0()
+RegionStore 2 META_PARSED_SEC 0
+RegionStore 2 META_PARSED_MS 0
+RegionStore 2 META_PARSED_TZ_OFFSET_SEC 0
+RegionStore 2 META_OUT_LEN 0
+RegionStore 2 META_LAST_ERROR TIME_ISO_OK
+$ok7 = ConstI64 0
+End $ok7
+
+# func 8: time_iso::is_leap_year(year) -> 1 or 0
+Func time_iso::is_leap_year
+local %year = 0
+$r4 = Rem %year 4
+$z4 = CmpEq $r4 0
+$nz4 = MaskNot $z4
+If $nz4
+  Return 0
+End
+$r100 = Rem %year 100
+$z100 = CmpEq $r100 0
+$nz100 = MaskNot $z100
+If $nz100
+  Return 1
+End
+$r400 = Rem %year 400
+$z400 = CmpEq $r400 0
+If $z400
+  Return 1
+End
+$no = ConstI64 0
+End $no
+
+# func 9: time_iso::days_in_month(year, month) -> 28..=31 or 0
+Func time_iso::days_in_month
+local %year = 0
+local %month = 1
+$lt1 = CmpLt %month 1
+$gt12 = CmpGt %month 12
+$bad = MaskOr $lt1 $gt12
+If $bad
+  Return 0
+End
+$is_feb = CmpEq %month 2
+If $is_feb
+  $leap = Call time_iso::is_leap_year(%year)
+  $feb_days = Add 28 $leap
+  Return $feb_days
+End
+$is4 = CmpEq %month 4
+$is6 = CmpEq %month 6
+$is9 = CmpEq %month 9
+$is11 = CmpEq %month 11
+$m46 = MaskOr $is4 $is6
+$m911 = MaskOr $is9 $is11
+$is30 = MaskOr $m46 $m911
+If $is30
+  Return 30
+End
+$d31 = ConstI64 31
+End $d31
+
+# func 10: time_iso::days_from_civil(year, month, day) -> i64
+# Howard Hinnant days_from_civil(y, m, d): days since 1970-01-01.
+Func time_iso::days_from_civil
+local %year = 0
+local %month = 1
+local %day = 2
+local %y = 3
+local %y_adj = 4
+local %m_adj = 5
+
+%y = %year
+$le2 = CmpLt %month 3
+If $le2
+  %y = Sub %y 1
+End
+%y_adj = %y
+$neg_y = CmpLt %y 0
+If $neg_y
+  %y_adj = Sub %y 399
+End
+$era = Div %y_adj 400
+$era400 = Mul $era 400
+$yoe = Sub %y $era400
+
+$gt2 = CmpGt %month 2
+If $gt2
+  %m_adj = Sub %month 3
+Else
+  %m_adj = Add %month 9
+End
+$doy_n1 = Mul %m_adj 153
+$doy_n2 = Add $doy_n1 2
+$doy_q = Div $doy_n2 5
+$doy_t = Add $doy_q %day
+$doy = Sub $doy_t 1
+
+$y365 = Mul $yoe 365
+$y4 = Div $yoe 4
+$y100 = Div $yoe 100
+$doe1 = Add $y365 $y4
+$doe2 = Sub $doe1 $y100
+$doe = Add $doe2 $doy
+
+$era_days = Mul $era 146097
+$tot = Add $era_days $doe
+$days = Sub $tot 719468
+End $days
+
+# func 11: time_iso::format_sec(unix_sec) -> 20 or TIME_ISO_ERR_OUT_OF_RANGE
+Func time_iso::format_sec
+local %unix_sec = 0
+_ = Call 0()
+$lt_min = CmpLt %unix_sec TIME_ISO_MIN_UNIX_SEC
+$gt_max = CmpGt %unix_sec TIME_ISO_MAX_UNIX_SEC
+$oob = MaskOr $lt_min $gt_max
+If $oob
+  RegionStore 2 META_OUT_LEN 0
+  RegionStore 2 META_LAST_ERROR TIME_ISO_ERR_OUT_OF_RANGE
+  Return TIME_ISO_ERR_OUT_OF_RANGE
+End
+_ = Call 3(%unix_sec)
+$z_u8 = Cast u8x1 CH_Z
+RegionStore u8x1 1 19 $z_u8
+RegionStore 2 META_OUT_LEN TIME_ISO_SEC_LEN
+RegionStore 2 META_LAST_ERROR TIME_ISO_OK
+$ret11 = ConstI64 TIME_ISO_SEC_LEN
+End $ret11
+
+# func 12: time_iso::format_ms(unix_ms) -> 24 or TIME_ISO_ERR_OUT_OF_RANGE
+Func time_iso::format_ms
+local %unix_ms = 0
+local %sec = 1
+local %ms = 2
+_ = Call 0()
+$lt_min = CmpLt %unix_ms TIME_ISO_MIN_UNIX_MS
+$gt_max = CmpGt %unix_ms TIME_ISO_MAX_UNIX_MS
+$oob = MaskOr $lt_min $gt_max
+If $oob
+  RegionStore 2 META_OUT_LEN 0
+  RegionStore 2 META_LAST_ERROR TIME_ISO_ERR_OUT_OF_RANGE
+  Return TIME_ISO_ERR_OUT_OF_RANGE
+End
+
+# Euclidean floor division by 1000
+%sec = Div %unix_ms MS_PER_SEC
+%ms = Rem %unix_ms MS_PER_SEC
+$neg_ms = CmpLt %ms 0
+If $neg_ms
+  %sec = Sub %sec 1
+  %ms = Add %ms MS_PER_SEC
+End
+
+_ = Call 3(%sec)
+$dot_u8 = Cast u8x1 CH_DOT
+RegionStore u8x1 1 19 $dot_u8
+$d0 = Div %ms 100
+$rem100 = Rem %ms 100
+$d1 = Div $rem100 10
+$d2 = Rem $rem100 10
+$c0 = Add $d0 CH_ZERO
+$c1 = Add $d1 CH_ZERO
+$c2 = Add $d2 CH_ZERO
+$b0 = Cast u8x1 $c0
+$b1 = Cast u8x1 $c1
+$b2 = Cast u8x1 $c2
+$z_u8 = Cast u8x1 CH_Z
+RegionStore u8x1 1 20 $b0
+RegionStore u8x1 1 21 $b1
+RegionStore u8x1 1 22 $b2
+RegionStore u8x1 1 23 $z_u8
+RegionStore 2 META_OUT_LEN TIME_ISO_MS_LEN
+RegionStore 2 META_LAST_ERROR TIME_ISO_OK
+$ret12 = ConstI64 TIME_ISO_MS_LEN
+End $ret12
+
+# func 13: time_iso::parse(src_off, src_len) -> 0 or <0
+Func time_iso::parse
+local %src_off = 0
+local %src_len = 1
+local %end_off = 2
+local %pos = 3
+local %frac_ms = 4
+local %fdigits = 5
+local %tz_offset_sec = 6
+
+_ = Call 0()
+
+# Bounds validation without overflow
+$rlen = RegionLen 0
+$neg_off = CmpLt %src_off 0
+$bad_len = CmpLt %src_len 1
+$off_gt = CmpGt %src_off $rlen
+$v1 = MaskOr $neg_off $bad_len
+$v2 = MaskOr $v1 $off_gt
+If $v2
+  $fe1 = Call 6(TIME_ISO_ERR_INVALID_RANGE)
+  Return $fe1
+End
+$rem_src = Sub $rlen %src_off
+$len_gt = CmpGt %src_len $rem_src
+$len_cap = CmpGt %src_len TIME_ISO_MAX_SRC_BYTES
+$v3 = MaskOr $len_gt $len_cap
+If $v3
+  $fe2 = Call 6(TIME_ISO_ERR_INVALID_RANGE)
+  Return $fe2
+End
+
+$too_short = CmpLt %src_len TIME_ISO_SEC_LEN
+If $too_short
+  $fe3 = Call 6(TIME_ISO_ERR_TOO_SHORT)
+  Return $fe3
+End
+
+%end_off = Add %src_off %src_len
+
+# Validate fixed separators: YYYY-MM-DDTHH:MM:SS
+$o4 = Add %src_off 4
+$o7 = Add %src_off 7
+$o10 = Add %src_off 10
+$o13 = Add %src_off 13
+$o16 = Add %src_off 16
+$u4 = RegionLoad u8x1 0 $o4
+$u7 = RegionLoad u8x1 0 $o7
+$u10 = RegionLoad u8x1 0 $o10
+$u13 = RegionLoad u8x1 0 $o13
+$u16 = RegionLoad u8x1 0 $o16
+$s4 = Cast $u4
+$s7 = Cast $u7
+$s10 = Cast $u10
+$s13 = Cast $u13
+$s16 = Cast $u16
+$ok_s4 = CmpEq $s4 CH_MINUS
+$ok_s7 = CmpEq $s7 CH_MINUS
+$ok_s10 = CmpEq $s10 CH_T
+$ok_s13 = CmpEq $s13 CH_COLON
+$ok_s16 = CmpEq $s16 CH_COLON
+$sep1 = MaskAnd $ok_s4 $ok_s7
+$sep2 = MaskAnd $ok_s10 $ok_s13
+$sep3 = MaskAnd $sep1 $sep2
+$sep_all = MaskAnd $sep3 $ok_s16
+$sep_bad = MaskNot $sep_all
+If $sep_bad
+  $fe4 = Call 6(TIME_ISO_ERR_INVALID_FORMAT)
+  Return $fe4
+End
+
+# Parse fixed numeric fields
+$o2 = Add %src_off 2
+$o5 = Add %src_off 5
+$o8 = Add %src_off 8
+$o11 = Add %src_off 11
+$o14 = Add %src_off 14
+$o17 = Add %src_off 17
+$y_hi = Call 5(%src_off)
+$y_lo = Call 5($o2)
+$month = Call 5($o5)
+$day = Call 5($o8)
+$hour = Call 5($o11)
+$min = Call 5($o14)
+$sec = Call 5($o17)
+$byh = CmpLt $y_hi 0
+$byl = CmpLt $y_lo 0
+$bmo = CmpLt $month 0
+$bdy = CmpLt $day 0
+$bhr = CmpLt $hour 0
+$bmn = CmpLt $min 0
+$bsc = CmpLt $sec 0
+$bf1 = MaskOr $byh $byl
+$bf2 = MaskOr $bmo $bdy
+$bf3 = MaskOr $bhr $bmn
+$bf4 = MaskOr $bf1 $bf2
+$bf5 = MaskOr $bf3 $bsc
+$bf_all = MaskOr $bf4 $bf5
+If $bf_all
+  $fe5 = Call 6(TIME_ISO_ERR_INVALID_FORMAT)
+  Return $fe5
+End
+
+$y100 = Mul $y_hi 100
+$year = Add $y100 $y_lo
+
+# Validate calendar date (leap years + per-month days)
+$dim = Call time_iso::days_in_month($year, $month)
+$bad_mo = CmpEq $dim 0
+$day_lt1 = CmpLt $day 1
+$day_gt = CmpGt $day $dim
+$bd1 = MaskOr $bad_mo $day_lt1
+$bd2 = MaskOr $bd1 $day_gt
+If $bd2
+  $fe6 = Call 6(TIME_ISO_ERR_INVALID_DATE)
+  Return $fe6
+End
+
+# Validate clock time (00..=23, 00..=59, 00..=59)
+$bad_hr = CmpGt $hour 23
+$bad_mn = CmpGt $min 59
+$bad_sc = CmpGt $sec 59
+$bt1 = MaskOr $bad_hr $bad_mn
+$bt2 = MaskOr $bt1 $bad_sc
+If $bt2
+  $fe7 = Call 6(TIME_ISO_ERR_INVALID_TIME)
+  Return $fe7
+End
+
+# Optional fractional seconds (.f through .fffffffff, truncated to milliseconds)
+%pos = Add %src_off 19
+%frac_ms = 0
+%fdigits = 0
+$ch19_u = RegionLoad u8x1 0 %pos
+$ch19 = Cast $ch19_u
+$is_dot = CmpEq $ch19 CH_DOT
+If $is_dot
+  %pos = Add %pos 1
+  Block
+  Loop proof=1
+    $has_f = CmpLt %pos %end_off
+    $eof_f = MaskNot $has_f
+    BrIf $eof_f 1
+
+    $fd = Call 4(%pos)
+    $not_dig = CmpLt $fd 0
+    BrIf $not_dig 1
+
+    %fdigits = Add %fdigits 1
+    $too_many = CmpGt %fdigits TIME_ISO_MAX_FRAC_DIGITS
+    If $too_many
+      $fe8 = Call 6(TIME_ISO_ERR_INVALID_FRAC)
+      Return $fe8
+    End
+    $is_d1 = CmpEq %fdigits 1
+    If $is_d1
+      $f100 = Mul $fd 100
+      %frac_ms = Add %frac_ms $f100
+    Else
+      $is_d2 = CmpEq %fdigits 2
+      If $is_d2
+        $f10 = Mul $fd 10
+        %frac_ms = Add %frac_ms $f10
+      Else
+        $is_d3 = CmpEq %fdigits 3
+        If $is_d3
+          %frac_ms = Add %frac_ms $fd
+        End
+      End
+    End
+
+    %pos = Add %pos 1
+    Br 0
+  End
+  End
+
+  $zero_f = CmpEq %fdigits 0
+  If $zero_f
+    $fe9 = Call 6(TIME_ISO_ERR_INVALID_FRAC)
+    Return $fe9
+  End
+End
+
+# Mandatory timezone suffix: 'Z' or ('+' | '-') HH ':' MM
+$has_tz = CmpLt %pos %end_off
+$no_tz = MaskNot $has_tz
+If $no_tz
+  $fe10 = Call 6(TIME_ISO_ERR_INVALID_TZ)
+  Return $fe10
+End
+
+%tz_offset_sec = 0
+$tz_u = RegionLoad u8x1 0 %pos
+$tz_ch = Cast $tz_u
+$is_z = CmpEq $tz_ch CH_Z
+If $is_z
+  %pos = Add %pos 1
+  $at_end_z = CmpEq %pos %end_off
+  $trail_z = MaskNot $at_end_z
+  If $trail_z
+    $fe11 = Call 6(TIME_ISO_ERR_TRAILING_BYTES)
+    Return $fe11
+  End
+Else
+  $is_plus = CmpEq $tz_ch CH_PLUS
+  $is_minus = CmpEq $tz_ch CH_MINUS
+  $is_sign = MaskOr $is_plus $is_minus
+  $not_sign = MaskNot $is_sign
+  If $not_sign
+    $fe12 = Call 6(TIME_ISO_ERR_INVALID_TZ)
+    Return $fe12
+  End
+
+  $tz_rem = Sub %end_off %pos
+  $tz_short = CmpLt $tz_rem 6
+  If $tz_short
+    $fe13 = Call 6(TIME_ISO_ERR_INVALID_TZ)
+    Return $fe13
+  End
+
+  $tz_c_off = Add %pos 3
+  $tz_c_u = RegionLoad u8x1 0 $tz_c_off
+  $tz_c = Cast $tz_c_u
+  $ok_tz_c = CmpEq $tz_c CH_COLON
+  $bad_tz_c = MaskNot $ok_tz_c
+  If $bad_tz_c
+    $fe14 = Call 6(TIME_ISO_ERR_INVALID_TZ)
+    Return $fe14
+  End
+
+  $tz_h_off = Add %pos 1
+  $tz_m_off = Add %pos 4
+  $tz_hh = Call 5($tz_h_off)
+  $tz_mm = Call 5($tz_m_off)
+  $btzh1 = CmpLt $tz_hh 0
+  $btzm1 = CmpLt $tz_mm 0
+  $btzh2 = CmpGt $tz_hh 23
+  $btzm2 = CmpGt $tz_mm 59
+  $btz1 = MaskOr $btzh1 $btzm1
+  $btz2 = MaskOr $btzh2 $btzm2
+  $btz_all = MaskOr $btz1 $btz2
+  If $btz_all
+    $fe15 = Call 6(TIME_ISO_ERR_INVALID_TZ)
+    Return $fe15
+  End
+
+  $tz_extra = CmpGt $tz_rem 6
+  If $tz_extra
+    $fe16 = Call 6(TIME_ISO_ERR_TRAILING_BYTES)
+    Return $fe16
+  End
+
+  $tz_hs = Mul $tz_hh SEC_PER_HOUR
+  $tz_ms = Mul $tz_mm SEC_PER_MIN
+  $tz_abs = Add $tz_hs $tz_ms
+  If $is_minus
+    %tz_offset_sec = Sub 0 $tz_abs
+  Else
+    %tz_offset_sec = $tz_abs
+  End
+End
+
+# Convert civil date/time + TZ offset to UTC Unix seconds and milliseconds
+$days = Call time_iso::days_from_civil($year, $month, $day)
+$day_sec = Mul $days SEC_PER_DAY
+$hr_sec = Mul $hour SEC_PER_HOUR
+$mn_sec = Mul $min SEC_PER_MIN
+$s1 = Add $day_sec $hr_sec
+$s2 = Add $s1 $mn_sec
+$local_sec = Add $s2 $sec
+$utc_sec = Sub $local_sec %tz_offset_sec
+
+$utc_lt = CmpLt $utc_sec TIME_ISO_MIN_UNIX_SEC
+$utc_gt = CmpGt $utc_sec TIME_ISO_MAX_UNIX_SEC
+$utc_oob = MaskOr $utc_lt $utc_gt
+If $utc_oob
+  $fe17 = Call 6(TIME_ISO_ERR_OUT_OF_RANGE)
+  Return $fe17
+End
+
+$utc_sec_ms = Mul $utc_sec MS_PER_SEC
+$utc_ms = Add $utc_sec_ms %frac_ms
+
+RegionStore 2 META_PARSED_SEC $utc_sec
+RegionStore 2 META_PARSED_MS $utc_ms
+RegionStore 2 META_PARSED_TZ_OFFSET_SEC %tz_offset_sec
+RegionStore 2 META_LAST_ERROR TIME_ISO_OK
+$ok13 = ConstI64 TIME_ISO_OK
+End $ok13
+
+# func 14: time_iso::parsed_sec() -> i64
+Func time_iso::parsed_sec
+$mlen = RegionLen 2
+$lt = CmpLt $mlen TIME_ISO_META_WORDS
+If $lt
+  Return 0
+End
+$v = RegionLoad 2 META_PARSED_SEC
+End $v
+
+# func 15: time_iso::parsed_ms() -> i64
+Func time_iso::parsed_ms
+$mlen = RegionLen 2
+$lt = CmpLt $mlen TIME_ISO_META_WORDS
+If $lt
+  Return 0
+End
+$v = RegionLoad 2 META_PARSED_MS
+End $v
+
+# func 16: time_iso::parsed_tz_offset_sec() -> i64
+Func time_iso::parsed_tz_offset_sec
+$mlen = RegionLen 2
+$lt = CmpLt $mlen TIME_ISO_META_WORDS
+If $lt
+  Return 0
+End
+$v = RegionLoad 2 META_PARSED_TZ_OFFSET_SEC
+End $v
+
+# func 17: time_iso::out_len() -> i64
+Func time_iso::out_len
+$mlen = RegionLen 2
+$lt = CmpLt $mlen TIME_ISO_META_WORDS
+If $lt
+  Return 0
+End
+$v = RegionLoad 2 META_OUT_LEN
+End $v
+
+# func 18: time_iso::last_error() -> 0 or <0
+Func time_iso::last_error
+$mlen = RegionLen 2
+$lt = CmpLt $mlen TIME_ISO_META_WORDS
+If $lt
+  Return 0
+End
+$v = RegionLoad 2 META_LAST_ERROR
+End $v
+
+output $fn_init

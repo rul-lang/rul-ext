@@ -1,0 +1,820 @@
+# Differential Test Suite for `time_iso` (`rul-lang/rul-ext`)
+#
+# Pure-compute CAP_NONE (`0x0`) Compact `.rul` verification harness linked against
+# `time_iso/time_iso.rul` and executed under `rul run` (automatic Tier 0 == Native AOT
+# differential equivalence check).
+#
+# Returns 0 on full pass; traps fail-closed (Div by 0) on any failed assertion.
+#
+# Coverage:
+#   1. Calendar helpers (`is_leap_year`, `days_in_month`, `days_from_civil`).
+#   2. Unix epoch (1970-01-01T00:00:00Z) in seconds and milliseconds.
+#   3. Pre-epoch negative timestamps and Euclidean floor division (-1 ms, -999 ms, -1000 ms,
+#      -1001 ms, -86400 s, -86400001 ms, 0000-01-01T00:00:00Z).
+#   4. Leap years (0000, 2000, 2024) and non-leap centuries (1900, 2100) + 2023.
+#   5. Post-2038 (2147483647 -> 2147483648), year 2100, and year 9999 upper boundary.
+#   6. Out-of-range and i64::MIN / i64::MAX / post-TZ UTC overflow rejections.
+#   7. Timezone offsets (+07:00, -05:30, +14:00, -12:00, +00:00, -00:00, +-23:59),
+#      leap-day & year rollovers, fractional+TZ combined, and malformed offset rejections.
+#   8. Fractional seconds (.0, .5, .05, .005, .123, .123456, .123999999, .123456789)
+#      plus rejections (.Z, trailing dot, .12aZ, 10-digit .1234567890Z).
+#   9. Malformed syntax, bad dates/times, trailing bytes, non-zero src_off, range errors.
+#  10. Dense round-trip sweeps across 366 days of 2024, 365 days of 1900, 366 days of 0000,
+#      365 days of 9999, 2001 ms across Unix epoch, and 1001 ms across leap/century midnights.
+
+cap 0x0
+default fg=0 pol=l1
+
+const TIME_ISO_MAX_SRC_BYTES = 65536
+const TIME_ISO_OUT_CAP = 64
+const TIME_ISO_META_WORDS = 16
+
+const TIME_ISO_OK = 0
+const TIME_ISO_ERR_INVALID_RANGE = -1
+const TIME_ISO_ERR_TOO_SHORT = -2
+const TIME_ISO_ERR_INVALID_FORMAT = -3
+const TIME_ISO_ERR_INVALID_DATE = -4
+const TIME_ISO_ERR_INVALID_TIME = -5
+const TIME_ISO_ERR_INVALID_FRAC = -6
+const TIME_ISO_ERR_INVALID_TZ = -7
+const TIME_ISO_ERR_TRAILING_BYTES = -8
+const TIME_ISO_ERR_OUT_OF_RANGE = -9
+
+const I64_MAX = 9223372036854775807
+const I64_MIN = -9223372036854775807 - 1
+
+import region time_iso.src 0
+import region time_iso.out 1
+import region time_iso.meta 2
+
+import func time_iso::init 0
+import func time_iso::is_leap_year 1
+import func time_iso::days_in_month 2
+import func time_iso::days_from_civil 3
+import func time_iso::format_sec 4
+import func time_iso::format_ms 5
+import func time_iso::parse 6
+import func time_iso::parsed_sec 7
+import func time_iso::parsed_ms 8
+import func time_iso::parsed_tz_offset_sec 9
+import func time_iso::out_len 10
+import func time_iso::last_error 11
+
+export func time_iso_test::main 27
+
+# Loop bounds (placed before data seg & batched effects so proof indices 1..3 are fixed)
+proof 1 rule=loop_bound target=0 lo=0 hi=64 witness=0
+proof 2 rule=loop_bound target=0 lo=0 hi=400 witness=0
+proof 3 rule=loop_bound target=0 lo=0 hi=2048 witness=0
+
+proof 4 rule=region_decl target=0 lo=0 hi=TIME_ISO_MAX_SRC_BYTES witness=u8:plain
+proof 5 rule=region_decl target=1 lo=0 hi=TIME_ISO_OUT_CAP witness=u8:plain
+proof 6 rule=region_decl target=2 lo=0 hi=TIME_ISO_META_WORDS witness=i64:plain
+
+proof 7 rule=func_sig target=0 lo=0 hi=0 witness=i64
+proof 8 rule=func_sig target=1 lo=1 hi=i64 witness=i64
+proof 9 rule=func_sig target=2 lo=2 hi=i64,i64 witness=i64
+proof 10 rule=func_sig target=3 lo=3 hi=i64,i64,i64 witness=i64
+proof 11 rule=func_sig target=4 lo=1 hi=i64 witness=i64
+proof 12 rule=func_sig target=5 lo=1 hi=i64 witness=i64
+proof 13 rule=func_sig target=6 lo=2 hi=i64,i64 witness=i64
+proof 14 rule=func_sig target=7 lo=0 hi=0 witness=i64
+proof 15 rule=func_sig target=8 lo=0 hi=0 witness=i64
+proof 16 rule=func_sig target=9 lo=0 hi=0 witness=i64
+proof 17 rule=func_sig target=10 lo=0 hi=0 witness=i64
+proof 18 rule=func_sig target=11 lo=0 hi=0 witness=i64
+
+proof 19 rule=func_sig target=12 lo=2 hi=i64,i64 witness=i64
+proof 20 rule=func_sig target=13 lo=3 hi=i64,i64,i64 witness=i64
+proof 21 rule=func_sig target=14 lo=2 hi=i64,i64 witness=i64
+proof 22 rule=func_sig target=15 lo=2 hi=i64,i64 witness=i64
+proof 23 rule=func_sig target=16 lo=3 hi=i64,i64,i64 witness=i64
+proof 24 rule=func_sig target=17 lo=3 hi=i64,i64,i64 witness=i64
+proof 25 rule=func_sig target=18 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof 26 rule=func_sig target=19 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof 27 rule=func_sig target=20 lo=3 hi=i64,i64,i64 witness=i64
+proof 28 rule=func_sig target=21 lo=2 hi=i64,i64 witness=i64
+proof 29 rule=func_sig target=22 lo=2 hi=i64,i64 witness=i64
+proof 30 rule=func_sig target=23 lo=0 hi=0 witness=i64
+proof 31 rule=func_sig target=24 lo=0 hi=0 witness=i64
+proof 32 rule=func_sig target=25 lo=0 hi=0 witness=i64
+proof 33 rule=func_sig target=26 lo=0 hi=0 witness=i64
+proof 34 rule=func_sig target=27 lo=0 hi=0 witness=i64
+
+proof 35 rule=func_region_effect func=1 slot=none pre=owned post=owned
+proof 36 rule=func_region_effect func=2 slot=none pre=owned post=owned
+proof 37 rule=func_region_effect func=3 slot=none pre=owned post=owned
+proof 38 rule=func_region_effect func=12 slot=none pre=owned post=owned
+
+func_region_effect func=0 slots=0..=2 pre=owned post=owned
+func_region_effect func=4 slots=0..=2 pre=owned post=owned
+func_region_effect func=5 slots=0..=2 pre=owned post=owned
+func_region_effect func=6 slots=0..=2 pre=owned post=owned
+func_region_effect func=7 slots=2 pre=owned post=owned
+func_region_effect func=8 slots=2 pre=owned post=owned
+func_region_effect func=9 slots=2 pre=owned post=owned
+func_region_effect func=10 slots=2 pre=owned post=owned
+func_region_effect func=11 slots=2 pre=owned post=owned
+
+func_region_effect func=13 slots=0 pre=owned post=owned
+func_region_effect func=14 slots=1,2 pre=owned post=owned
+func_region_effect func=15 slots=0,1 pre=owned post=owned
+func_region_effect func=16 slots=0..=2 pre=owned post=owned
+func_region_effect func=17 slots=0..=2 pre=owned post=owned
+func_region_effect func=18 slots=0..=2 pre=owned post=owned
+func_region_effect func=19 slots=0..=2 pre=owned post=owned
+func_region_effect func=20 slots=0..=2 pre=owned post=owned
+func_region_effect func=21 slots=0..=2 pre=owned post=owned
+func_region_effect func=22 slots=0..=2 pre=owned post=owned
+func_region_effect func=23 slots=0..=2 pre=owned post=owned
+func_region_effect func=24 slots=0..=2 pre=owned post=owned
+func_region_effect func=25 slots=0..=2 pre=owned post=owned
+func_region_effect func=26 slots=0..=2 pre=owned post=owned
+func_region_effect func=27 slots=0..=2 pre=owned post=owned
+
+data seg 0 {
+  # Epoch & pre-epoch
+  S_EPOCH_SEC     = "1970-01-01T00:00:00Z"
+  S_EPOCH_MS      = "1970-01-01T00:00:00.000Z"
+  S_PRE_1S        = "1969-12-31T23:59:59Z"
+  S_PRE_1MS       = "1969-12-31T23:59:59.999Z"
+  S_PRE_999MS     = "1969-12-31T23:59:59.001Z"
+  S_PRE_1000MS    = "1969-12-31T23:59:59.000Z"
+  S_PRE_1001MS    = "1969-12-31T23:59:58.999Z"
+  S_PRE_DAY       = "1969-12-31T00:00:00Z"
+  S_PRE_DAY_M1MS  = "1969-12-30T23:59:59.999Z"
+  S_MIN_SEC       = "0000-01-01T00:00:00Z"
+  S_MIN_MS        = "0000-01-01T00:00:00.000Z"
+
+  # Leap years: 0000, 2000, 2024
+  S_0000_0228     = "0000-02-28T23:59:59Z"
+  S_0000_0229     = "0000-02-29T00:00:00Z"
+  S_0000_0301     = "0000-03-01T00:00:00Z"
+  S_2000_0228     = "2000-02-28T23:59:59Z"
+  S_2000_0229     = "2000-02-29T00:00:00Z"
+  S_2000_0301     = "2000-03-01T00:00:00Z"
+  S_2024_0228     = "2024-02-28T23:59:59Z"
+  S_2024_0229     = "2024-02-29T00:00:00Z"
+  S_2024_0301     = "2024-03-01T00:00:00Z"
+
+  # Non-leap centuries: 1900, 2100
+  S_1900_0228     = "1900-02-28T23:59:59Z"
+  S_1900_0301     = "1900-03-01T00:00:00Z"
+  S_2100_0101     = "2100-01-01T00:00:00Z"
+  S_2100_0228     = "2100-02-28T23:59:59Z"
+  S_2100_0301     = "2100-03-01T00:00:00Z"
+
+  # Post-2038 & year 9999
+  S_2038_MAX32    = "2038-01-19T03:14:07Z"
+  S_2038_NEXT     = "2038-01-19T03:14:08Z"
+  S_MAX_SEC       = "9999-12-31T23:59:59Z"
+  S_MAX_MS        = "9999-12-31T23:59:59.999Z"
+
+  # Timezone offsets & rollovers
+  S_TZ_LEAP_ROLL  = "2024-03-01T01:00:00+07:00"
+  S_TZ_YEAR_ROLL  = "2025-01-01T02:00:00+07:00"
+  S_TZ_M0530      = "1970-01-01T00:00:00-05:30"
+  S_TZ_P1400      = "1970-01-01T14:00:00+14:00"
+  S_TZ_M1200      = "1969-12-31T12:00:00-12:00"
+  S_TZ_P0000      = "1970-01-01T00:00:00+00:00"
+  S_TZ_M0000      = "1970-01-01T00:00:00-00:00"
+  S_TZ_P2359      = "1970-01-01T00:00:00+23:59"
+  S_TZ_M2359      = "1970-01-01T00:00:00-23:59"
+  S_TZ_FRAC_COMBO = "2024-03-01T01:00:00.75+07:00"
+  S_TZ_NEG_FRAC   = "1970-01-01T00:00:00.250+07:00"
+  S_TZ_NEG_F_OUT  = "1969-12-31T17:00:00.250Z"
+  S_TZ_MIN_IN     = "0000-01-01T00:00:00-07:00"
+  S_TZ_MAX_IN     = "9999-12-31T23:59:59.999+07:00"
+  S_TZ_UNDERFLOW  = "0000-01-01T00:00:00+00:01"
+  S_TZ_OVERFLOW   = "9999-12-31T23:59:59-00:01"
+
+  # Fractional seconds (valid)
+  S_FRAC_0        = "1970-01-01T00:00:00.0Z"
+  S_FRAC_5        = "1970-01-01T00:00:00.5Z"
+  S_FRAC_05       = "1970-01-01T00:00:00.05Z"
+  S_FRAC_005      = "1970-01-01T00:00:00.005Z"
+  S_FRAC_123      = "1970-01-01T00:00:00.123Z"
+  S_FRAC_123456   = "1970-01-01T00:00:00.123456Z"
+  S_FRAC_TRUNC    = "1970-01-01T00:00:00.123999999Z"
+  S_FRAC_9D       = "1970-01-01T00:00:00.123456789Z"
+
+  # Fractional seconds (invalid)
+  S_BAD_FRAC_DOTZ = "2024-01-01T00:00:00.Z"
+  S_BAD_FRAC_EOF  = "2024-01-01T00:00:00."
+  S_BAD_FRAC_CHAR = "2024-01-01T00:00:00.12aZ"
+  S_BAD_FRAC_10D  = "2024-01-01T00:00:00.1234567890Z"
+
+  # Invalid TZ
+  S_BAD_TZ_H24    = "2024-01-01T00:00:00+24:00"
+  S_BAD_TZ_M60    = "2024-01-01T00:00:00+12:60"
+  S_BAD_TZ_NOCOL  = "2024-01-01T00:00:00+0700"
+  S_BAD_TZ_M25    = "2024-01-01T00:00:00-25:00"
+  S_BAD_TZ_SHORT  = "2024-01-01T00:00:00+07"
+  S_BAD_TZ_LOWZ   = "2024-01-01T00:00:00z"
+  S_BAD_TZ_NONE   = "2024-01-01T00:00:00.5"
+  S_BAD_TZ_BADCOL = "2024-01-01T00:00:00+07000"
+
+  # Invalid syntax / format / short
+  S_BAD_SHORT19   = "2024-01-01T00:00:00"
+  S_BAD_SHORT4    = "2024"
+  S_BAD_SEP_SLASH = "2024/01/01T00:00:00Z"
+  S_BAD_SEP_SPACE = "2024-01-01 00:00:00Z"
+  S_BAD_SEP_LOWT  = "2024-01-01t00:00:00Z"
+  S_BAD_SEP_TIME  = "2024-01-01T00-00-00Z"
+  S_BAD_ALPHA_YR  = "202a-01-01T00:00:00Z"
+
+  # Invalid calendar dates
+  S_BAD_1900_0229 = "1900-02-29T00:00:00Z"
+  S_BAD_2100_0229 = "2100-02-29T00:00:00Z"
+  S_BAD_2023_0229 = "2023-02-29T00:00:00Z"
+  S_BAD_2024_0230 = "2024-02-30T00:00:00Z"
+  S_BAD_2024_0431 = "2024-04-31T00:00:00Z"
+  S_BAD_2024_0631 = "2024-06-31T00:00:00Z"
+  S_BAD_2024_0931 = "2024-09-31T00:00:00Z"
+  S_BAD_2024_1131 = "2024-11-31T00:00:00Z"
+  S_BAD_MO_00     = "2024-00-10T00:00:00Z"
+  S_BAD_MO_13     = "2024-13-10T00:00:00Z"
+  S_BAD_DAY_00    = "2024-01-00T00:00:00Z"
+  S_BAD_DAY_32    = "2024-01-32T00:00:00Z"
+
+  # Invalid clock times
+  S_BAD_HR_24     = "2024-01-01T24:00:00Z"
+  S_BAD_MN_60     = "2024-01-01T00:60:00Z"
+  S_BAD_SC_60     = "2024-01-01T00:00:60Z"
+
+  # Trailing bytes
+  S_BAD_TRAIL_Z   = "2024-01-01T00:00:00Z "
+  S_BAD_TRAIL_ZX  = "2024-01-01T00:00:00Zextra"
+  S_BAD_TRAIL_TZ  = "2024-01-01T00:00:00+07:00x"
+}
+
+# func 12: assert_eq(got, want) -> 0 (traps on mismatch)
+Func 12
+local %got = 0
+local %want = 1
+$eq = CmpEq %got %want
+$neq = MaskNot $eq
+If $neq
+  $trap = Div 1 0
+  Return $trap
+End
+$ok = ConstI64 0
+End $ok
+
+# func 13: load_src(seg_off, seg_len, dst_off) -> 0
+Func 13
+local %seg_off = 0
+local %seg_len = 1
+local %dst_off = 2
+local %i = 3
+%i = 0
+Block
+Loop proof=1
+  $more = CmpLt %i %seg_len
+  $done = MaskNot $more
+  BrIf $done 1
+  $so = Add %seg_off %i
+  $do = Add %dst_off %i
+  $b = ConstDataLoad u8x1 0 $so
+  RegionStore u8x1 0 $do $b
+  %i = Add %i 1
+  Br 0
+End
+End
+$ok = ConstI64 0
+End $ok
+
+# func 14: assert_out_eq(seg_off, seg_len) -> 0
+Func 14
+local %seg_off = 0
+local %seg_len = 1
+local %i = 2
+$olen = Call time_iso::out_len()
+_ = Call 12($olen, %seg_len)
+%i = 0
+Block
+Loop proof=1
+  $more = CmpLt %i %seg_len
+  $done = MaskNot $more
+  BrIf $done 1
+  $so = Add %seg_off %i
+  $want_u = ConstDataLoad u8x1 0 $so
+  $got_u = RegionLoad u8x1 1 %i
+  $want = Cast $want_u
+  $got = Cast $got_u
+  _ = Call 12($got, $want)
+  %i = Add %i 1
+  Br 0
+End
+End
+$ok = ConstI64 0
+End $ok
+
+# func 15: copy_out_to_src(len, dst_off) -> 0
+Func 15
+local %len = 0
+local %dst_off = 1
+local %i = 2
+%i = 0
+Block
+Loop proof=1
+  $more = CmpLt %i %len
+  $done = MaskNot $more
+  BrIf $done 1
+  $b = RegionLoad u8x1 1 %i
+  $do = Add %dst_off %i
+  RegionStore u8x1 0 $do $b
+  %i = Add %i 1
+  Br 0
+End
+End
+$ok = ConstI64 0
+End $ok
+
+# func 16: check_format_sec(unix_sec, seg_off, seg_len) -> 0
+# Verifies format_sec output bytes AND round-trip through parse.
+Func 16
+local %unix_sec = 0
+local %seg_off = 1
+local %seg_len = 2
+$rc = Call time_iso::format_sec(%unix_sec)
+_ = Call 12($rc, 20)
+$le = Call time_iso::last_error()
+_ = Call 12($le, TIME_ISO_OK)
+_ = Call 14(%seg_off, %seg_len)
+_ = Call 15(20, 0)
+$prc = Call time_iso::parse(0, 20)
+_ = Call 12($prc, TIME_ISO_OK)
+$ps = Call time_iso::parsed_sec()
+_ = Call 12($ps, %unix_sec)
+$want_ms = Mul %unix_sec 1000
+$pm = Call time_iso::parsed_ms()
+_ = Call 12($pm, $want_ms)
+$ptz = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz, 0)
+$ple = Call time_iso::last_error()
+_ = Call 12($ple, TIME_ISO_OK)
+$ok = ConstI64 0
+End $ok
+
+# func 17: check_format_ms(unix_ms, seg_off, seg_len) -> 0
+# Verifies format_ms output bytes AND round-trip through parse.
+Func 17
+local %unix_ms = 0
+local %seg_off = 1
+local %seg_len = 2
+$rc = Call time_iso::format_ms(%unix_ms)
+_ = Call 12($rc, 24)
+$le = Call time_iso::last_error()
+_ = Call 12($le, TIME_ISO_OK)
+_ = Call 14(%seg_off, %seg_len)
+_ = Call 15(24, 0)
+$prc = Call time_iso::parse(0, 24)
+_ = Call 12($prc, TIME_ISO_OK)
+$pm = Call time_iso::parsed_ms()
+_ = Call 12($pm, %unix_ms)
+$ptz = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz, 0)
+$ple = Call time_iso::last_error()
+_ = Call 12($ple, TIME_ISO_OK)
+$ok = ConstI64 0
+End $ok
+
+# func 18: check_parse_utc(seg_off, seg_len, want_sec, want_ms) -> 0
+Func 18
+local %seg_off = 0
+local %seg_len = 1
+local %want_sec = 2
+local %want_ms = 3
+_ = Call 13(%seg_off, %seg_len, 0)
+$rc = Call time_iso::parse(0, %seg_len)
+_ = Call 12($rc, TIME_ISO_OK)
+$ps = Call time_iso::parsed_sec()
+_ = Call 12($ps, %want_sec)
+$pm = Call time_iso::parsed_ms()
+_ = Call 12($pm, %want_ms)
+$ptz = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz, 0)
+$le = Call time_iso::last_error()
+_ = Call 12($le, TIME_ISO_OK)
+$ok = ConstI64 0
+End $ok
+
+# func 19: check_parse_tz(seg_off, seg_len, want_sec, want_tz) -> 0
+Func 19
+local %seg_off = 0
+local %seg_len = 1
+local %want_sec = 2
+local %want_tz = 3
+_ = Call 13(%seg_off, %seg_len, 0)
+$rc = Call time_iso::parse(0, %seg_len)
+_ = Call 12($rc, TIME_ISO_OK)
+$ps = Call time_iso::parsed_sec()
+_ = Call 12($ps, %want_sec)
+$want_ms = Mul %want_sec 1000
+$pm = Call time_iso::parsed_ms()
+_ = Call 12($pm, $want_ms)
+$ptz = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz, %want_tz)
+$le = Call time_iso::last_error()
+_ = Call 12($le, TIME_ISO_OK)
+$ok = ConstI64 0
+End $ok
+
+# func 20: check_parse_err(seg_off, seg_len, want_err) -> 0
+Func 20
+local %seg_off = 0
+local %seg_len = 1
+local %want_err = 2
+_ = Call 13(%seg_off, %seg_len, 0)
+$rc = Call time_iso::parse(0, %seg_len)
+_ = Call 12($rc, %want_err)
+$le = Call time_iso::last_error()
+_ = Call 12($le, %want_err)
+$ps = Call time_iso::parsed_sec()
+_ = Call 12($ps, 0)
+$pm = Call time_iso::parsed_ms()
+_ = Call 12($pm, 0)
+$ptz = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz, 0)
+$ok = ConstI64 0
+End $ok
+
+# func 21: sweep_days_roundtrip(start_day, count) -> 0
+Func 21
+local %start_day = 0
+local %count = 1
+local %i = 2
+%i = 0
+Block
+Loop proof=2
+  $more = CmpLt %i %count
+  $done = MaskNot $more
+  BrIf $done 1
+  $day = Add %start_day %i
+  $day_sec = Mul $day 86400
+  $sec = Add $day_sec 45296
+  $frc = Call time_iso::format_sec($sec)
+  _ = Call 12($frc, 20)
+  _ = Call 15(20, 0)
+  $prc = Call time_iso::parse(0, 20)
+  _ = Call 12($prc, TIME_ISO_OK)
+  $ps = Call time_iso::parsed_sec()
+  _ = Call 12($ps, $sec)
+  $ms = Mul $sec 1000
+  $pm = Call time_iso::parsed_ms()
+  _ = Call 12($pm, $ms)
+  %i = Add %i 1
+  Br 0
+End
+End
+$ok = ConstI64 0
+End $ok
+
+# func 22: sweep_ms_roundtrip(start_ms, count) -> 0
+Func 22
+local %start_ms = 0
+local %count = 1
+local %i = 2
+%i = 0
+Block
+Loop proof=3
+  $more = CmpLt %i %count
+  $done = MaskNot $more
+  BrIf $done 1
+  $ms = Add %start_ms %i
+  $frc = Call time_iso::format_ms($ms)
+  _ = Call 12($frc, 24)
+  _ = Call 15(24, 0)
+  $prc = Call time_iso::parse(0, 24)
+  _ = Call 12($prc, TIME_ISO_OK)
+  $pm = Call time_iso::parsed_ms()
+  _ = Call 12($pm, $ms)
+  %i = Add %i 1
+  Br 0
+End
+End
+$ok = ConstI64 0
+End $ok
+
+# func 23: Group 1 — uninitialized getters, calendar helpers, epoch 1970, pre-epoch negative timestamps
+Func 23
+# Safe getters before init()
+$u_ps = Call time_iso::parsed_sec()
+_ = Call 12($u_ps, 0)
+$u_pm = Call time_iso::parsed_ms()
+_ = Call 12($u_pm, 0)
+$u_tz = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($u_tz, 0)
+$u_ol = Call time_iso::out_len()
+_ = Call 12($u_ol, 0)
+$u_le = Call time_iso::last_error()
+_ = Call 12($u_le, 0)
+
+$ir = Call time_iso::init()
+_ = Call 12($ir, 0)
+
+# is_leap_year
+$l0 = Call time_iso::is_leap_year(0)
+_ = Call 12($l0, 1)
+$l1900 = Call time_iso::is_leap_year(1900)
+_ = Call 12($l1900, 0)
+$l2000 = Call time_iso::is_leap_year(2000)
+_ = Call 12($l2000, 1)
+$l2023 = Call time_iso::is_leap_year(2023)
+_ = Call 12($l2023, 0)
+$l2024 = Call time_iso::is_leap_year(2024)
+_ = Call 12($l2024, 1)
+$l2100 = Call time_iso::is_leap_year(2100)
+_ = Call 12($l2100, 0)
+$l2400 = Call time_iso::is_leap_year(2400)
+_ = Call 12($l2400, 1)
+$l9996 = Call time_iso::is_leap_year(9996)
+_ = Call 12($l9996, 1)
+$l9999 = Call time_iso::is_leap_year(9999)
+_ = Call 12($l9999, 0)
+$lm4 = Call time_iso::is_leap_year(-4)
+_ = Call 12($lm4, 1)
+$lm100 = Call time_iso::is_leap_year(-100)
+_ = Call 12($lm100, 0)
+$lm400 = Call time_iso::is_leap_year(-400)
+_ = Call 12($lm400, 1)
+
+# days_in_month
+$dm_f24 = Call time_iso::days_in_month(2024, 2)
+_ = Call 12($dm_f24, 29)
+$dm_f23 = Call time_iso::days_in_month(2023, 2)
+_ = Call 12($dm_f23, 28)
+$dm_f19 = Call time_iso::days_in_month(1900, 2)
+_ = Call 12($dm_f19, 28)
+$dm_f20 = Call time_iso::days_in_month(2000, 2)
+_ = Call 12($dm_f20, 29)
+$dm_f21 = Call time_iso::days_in_month(2100, 2)
+_ = Call 12($dm_f21, 28)
+$dm_apr = Call time_iso::days_in_month(2024, 4)
+_ = Call 12($dm_apr, 30)
+$dm_jun = Call time_iso::days_in_month(2024, 6)
+_ = Call 12($dm_jun, 30)
+$dm_sep = Call time_iso::days_in_month(2024, 9)
+_ = Call 12($dm_sep, 30)
+$dm_nov = Call time_iso::days_in_month(2024, 11)
+_ = Call 12($dm_nov, 30)
+$dm_jan = Call time_iso::days_in_month(2024, 1)
+_ = Call 12($dm_jan, 31)
+$dm_dec = Call time_iso::days_in_month(2024, 12)
+_ = Call 12($dm_dec, 31)
+$dm_m0 = Call time_iso::days_in_month(2024, 0)
+_ = Call 12($dm_m0, 0)
+$dm_m13 = Call time_iso::days_in_month(2024, 13)
+_ = Call 12($dm_m13, 0)
+
+# days_from_civil
+$d_min = Call time_iso::days_from_civil(0, 1, 1)
+_ = Call 12($d_min, -719528)
+$d_pre = Call time_iso::days_from_civil(1969, 12, 31)
+_ = Call 12($d_pre, -1)
+$d_ep = Call time_iso::days_from_civil(1970, 1, 1)
+_ = Call 12($d_ep, 0)
+$d_2k = Call time_iso::days_from_civil(2000, 2, 29)
+_ = Call 12($d_2k, 11016)
+$d_24 = Call time_iso::days_from_civil(2024, 2, 29)
+_ = Call 12($d_24, 19782)
+$d_max = Call time_iso::days_from_civil(9999, 12, 31)
+_ = Call 12($d_max, 2932896)
+
+# Epoch 1970
+_ = Call 16(0, S_EPOCH_SEC.off, S_EPOCH_SEC.len)
+_ = Call 17(0, S_EPOCH_MS.off, S_EPOCH_MS.len)
+
+# Pre-epoch negative timestamps (Euclidean floor division)
+_ = Call 16(-1, S_PRE_1S.off, S_PRE_1S.len)
+_ = Call 17(-1, S_PRE_1MS.off, S_PRE_1MS.len)
+_ = Call 17(-999, S_PRE_999MS.off, S_PRE_999MS.len)
+_ = Call 17(-1000, S_PRE_1000MS.off, S_PRE_1000MS.len)
+_ = Call 17(-1001, S_PRE_1001MS.off, S_PRE_1001MS.len)
+_ = Call 16(-86400, S_PRE_DAY.off, S_PRE_DAY.len)
+_ = Call 17(-86400001, S_PRE_DAY_M1MS.off, S_PRE_DAY_M1MS.len)
+_ = Call 16(-62167219200, S_MIN_SEC.off, S_MIN_SEC.len)
+_ = Call 17(-62167219200000, S_MIN_MS.off, S_MIN_MS.len)
+
+# Explicit negative timestamp parse check (status 0 vs timestamp -1)
+_ = Call 18(S_PRE_1S.off, S_PRE_1S.len, -1, -1000)
+_ = Call 18(S_PRE_1MS.off, S_PRE_1MS.len, -1, -1)
+_ = Call 18(S_PRE_1001MS.off, S_PRE_1001MS.len, -2, -1001)
+
+$ok = ConstI64 0
+End $ok
+
+# func 24: Group 2 — leap/century transitions, post-2038, year 9999, out-of-range/overflow
+Func 24
+# Leap year transitions: 0000, 2000, 2024
+_ = Call 16(-62162121601, S_0000_0228.off, S_0000_0228.len)
+_ = Call 16(-62162121600, S_0000_0229.off, S_0000_0229.len)
+_ = Call 16(-62162035200, S_0000_0301.off, S_0000_0301.len)
+_ = Call 16(951782399, S_2000_0228.off, S_2000_0228.len)
+_ = Call 16(951782400, S_2000_0229.off, S_2000_0229.len)
+_ = Call 16(951868800, S_2000_0301.off, S_2000_0301.len)
+_ = Call 16(1709164799, S_2024_0228.off, S_2024_0228.len)
+_ = Call 16(1709164800, S_2024_0229.off, S_2024_0229.len)
+_ = Call 16(1709251200, S_2024_0301.off, S_2024_0301.len)
+
+# Non-leap century transitions: 1900 & 2100 (Feb 28 -> Mar 01)
+_ = Call 16(-2203891201, S_1900_0228.off, S_1900_0228.len)
+_ = Call 16(-2203891200, S_1900_0301.off, S_1900_0301.len)
+_ = Call 16(4102444800, S_2100_0101.off, S_2100_0101.len)
+_ = Call 16(4107542399, S_2100_0228.off, S_2100_0228.len)
+_ = Call 16(4107542400, S_2100_0301.off, S_2100_0301.len)
+
+# Post-2038 & year 9999 boundaries
+_ = Call 16(2147483647, S_2038_MAX32.off, S_2038_MAX32.len)
+_ = Call 16(2147483648, S_2038_NEXT.off, S_2038_NEXT.len)
+_ = Call 16(253402300799, S_MAX_SEC.off, S_MAX_SEC.len)
+_ = Call 17(253402300799999, S_MAX_MS.off, S_MAX_MS.len)
+
+# Out-of-range / overflow rejections on format_sec & format_ms
+$e_s_lo = Call time_iso::format_sec(-62167219201)
+_ = Call 12($e_s_lo, TIME_ISO_ERR_OUT_OF_RANGE)
+$ol1 = Call time_iso::out_len()
+_ = Call 12($ol1, 0)
+$le1 = Call time_iso::last_error()
+_ = Call 12($le1, TIME_ISO_ERR_OUT_OF_RANGE)
+
+$e_s_hi = Call time_iso::format_sec(253402300800)
+_ = Call 12($e_s_hi, TIME_ISO_ERR_OUT_OF_RANGE)
+$e_s_min = Call time_iso::format_sec(I64_MIN)
+_ = Call 12($e_s_min, TIME_ISO_ERR_OUT_OF_RANGE)
+$e_s_max = Call time_iso::format_sec(I64_MAX)
+_ = Call 12($e_s_max, TIME_ISO_ERR_OUT_OF_RANGE)
+
+$e_m_lo = Call time_iso::format_ms(-62167219200001)
+_ = Call 12($e_m_lo, TIME_ISO_ERR_OUT_OF_RANGE)
+$e_m_hi = Call time_iso::format_ms(253402300800000)
+_ = Call 12($e_m_hi, TIME_ISO_ERR_OUT_OF_RANGE)
+$e_m_min = Call time_iso::format_ms(I64_MIN)
+_ = Call 12($e_m_min, TIME_ISO_ERR_OUT_OF_RANGE)
+$e_m_max = Call time_iso::format_ms(I64_MAX)
+_ = Call 12($e_m_max, TIME_ISO_ERR_OUT_OF_RANGE)
+
+# Post-timezone UTC out-of-range rejections
+_ = Call 20(S_TZ_UNDERFLOW.off, S_TZ_UNDERFLOW.len, TIME_ISO_ERR_OUT_OF_RANGE)
+_ = Call 20(S_TZ_OVERFLOW.off, S_TZ_OVERFLOW.len, TIME_ISO_ERR_OUT_OF_RANGE)
+
+$ok = ConstI64 0
+End $ok
+
+# func 25: Group 3 — timezone offsets, rollovers, fractional seconds
+Func 25
+# Valid timezone offsets & calendar rollovers
+_ = Call 19(S_TZ_LEAP_ROLL.off, S_TZ_LEAP_ROLL.len, 1709229600, 25200)
+_ = Call 19(S_TZ_YEAR_ROLL.off, S_TZ_YEAR_ROLL.len, 1735671600, 25200)
+_ = Call 19(S_TZ_M0530.off, S_TZ_M0530.len, 19800, -19800)
+_ = Call 19(S_TZ_P1400.off, S_TZ_P1400.len, 0, 50400)
+_ = Call 19(S_TZ_M1200.off, S_TZ_M1200.len, 0, -43200)
+_ = Call 19(S_TZ_P0000.off, S_TZ_P0000.len, 0, 0)
+_ = Call 19(S_TZ_M0000.off, S_TZ_M0000.len, 0, 0)
+_ = Call 19(S_TZ_P2359.off, S_TZ_P2359.len, -86340, 86340)
+_ = Call 19(S_TZ_M2359.off, S_TZ_M2359.len, 86340, -86340)
+
+# Combined fractional + timezone offset + non-zero src_off (offset = 137)
+_ = Call 13(S_TZ_FRAC_COMBO.off, S_TZ_FRAC_COMBO.len, 137)
+$rc_combo = Call time_iso::parse(137, S_TZ_FRAC_COMBO.len)
+_ = Call 12($rc_combo, TIME_ISO_OK)
+$ps_combo = Call time_iso::parsed_sec()
+_ = Call 12($ps_combo, 1709229600)
+$pm_combo = Call time_iso::parsed_ms()
+_ = Call 12($pm_combo, 1709229600750)
+$ptz_combo = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz_combo, 25200)
+
+# Negative UTC crossing epoch with fractional seconds + TZ offset, verified against format_ms
+_ = Call 13(S_TZ_NEG_FRAC.off, S_TZ_NEG_FRAC.len, 0)
+$rc_nf = Call time_iso::parse(0, S_TZ_NEG_FRAC.len)
+_ = Call 12($rc_nf, TIME_ISO_OK)
+$ps_nf = Call time_iso::parsed_sec()
+_ = Call 12($ps_nf, -25200)
+$pm_nf = Call time_iso::parsed_ms()
+_ = Call 12($pm_nf, -25199750)
+$ptz_nf = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz_nf, 25200)
+_ = Call 17(-25199750, S_TZ_NEG_F_OUT.off, S_TZ_NEG_F_OUT.len)
+
+# Boundary-adjacent TZ offsets that remain in range
+_ = Call 19(S_TZ_MIN_IN.off, S_TZ_MIN_IN.len, -62167194000, -25200)
+_ = Call 13(S_TZ_MAX_IN.off, S_TZ_MAX_IN.len, 0)
+$rc_mi = Call time_iso::parse(0, S_TZ_MAX_IN.len)
+_ = Call 12($rc_mi, TIME_ISO_OK)
+$ps_mi = Call time_iso::parsed_sec()
+_ = Call 12($ps_mi, 253402275599)
+$pm_mi = Call time_iso::parsed_ms()
+_ = Call 12($pm_mi, 253402275599999)
+$ptz_mi = Call time_iso::parsed_tz_offset_sec()
+_ = Call 12($ptz_mi, 25200)
+
+# Valid fractional seconds (1..=9 digits, truncated to ms)
+_ = Call 18(S_FRAC_0.off, S_FRAC_0.len, 0, 0)
+_ = Call 18(S_FRAC_5.off, S_FRAC_5.len, 0, 500)
+_ = Call 18(S_FRAC_05.off, S_FRAC_05.len, 0, 50)
+_ = Call 18(S_FRAC_005.off, S_FRAC_005.len, 0, 5)
+_ = Call 18(S_FRAC_123.off, S_FRAC_123.len, 0, 123)
+_ = Call 18(S_FRAC_123456.off, S_FRAC_123456.len, 0, 123)
+_ = Call 18(S_FRAC_TRUNC.off, S_FRAC_TRUNC.len, 0, 123)
+_ = Call 18(S_FRAC_9D.off, S_FRAC_9D.len, 0, 123)
+
+# Invalid fractional seconds
+_ = Call 20(S_BAD_FRAC_DOTZ.off, S_BAD_FRAC_DOTZ.len, TIME_ISO_ERR_INVALID_FRAC)
+_ = Call 20(S_BAD_FRAC_EOF.off, S_BAD_FRAC_EOF.len, TIME_ISO_ERR_INVALID_FRAC)
+_ = Call 20(S_BAD_FRAC_CHAR.off, S_BAD_FRAC_CHAR.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_FRAC_10D.off, S_BAD_FRAC_10D.len, TIME_ISO_ERR_INVALID_FRAC)
+
+# Invalid timezone suffixes
+_ = Call 20(S_BAD_TZ_H24.off, S_BAD_TZ_H24.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_M60.off, S_BAD_TZ_M60.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_NOCOL.off, S_BAD_TZ_NOCOL.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_M25.off, S_BAD_TZ_M25.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_SHORT.off, S_BAD_TZ_SHORT.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_LOWZ.off, S_BAD_TZ_LOWZ.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_NONE.off, S_BAD_TZ_NONE.len, TIME_ISO_ERR_INVALID_TZ)
+_ = Call 20(S_BAD_TZ_BADCOL.off, S_BAD_TZ_BADCOL.len, TIME_ISO_ERR_INVALID_TZ)
+
+$ok = ConstI64 0
+End $ok
+
+# func 26: Group 4 — malformed inputs, range errors, and dense round-trip sweeps
+Func 26
+# Range & bounds errors (negative, zero, overflow, beyond region length)
+$rlen = RegionLen 0
+$e_r1 = Call time_iso::parse(-1, 20)
+_ = Call 12($e_r1, TIME_ISO_ERR_INVALID_RANGE)
+$e_r2 = Call time_iso::parse(0, 0)
+_ = Call 12($e_r2, TIME_ISO_ERR_INVALID_RANGE)
+$e_r3 = Call time_iso::parse(0, -5)
+_ = Call 12($e_r3, TIME_ISO_ERR_INVALID_RANGE)
+$e_r4 = Call time_iso::parse($rlen, 20)
+_ = Call 12($e_r4, TIME_ISO_ERR_INVALID_RANGE)
+$near_end = Sub $rlen 10
+$e_r5 = Call time_iso::parse($near_end, 20)
+_ = Call 12($e_r5, TIME_ISO_ERR_INVALID_RANGE)
+$e_r6 = Call time_iso::parse(I64_MAX, 20)
+_ = Call 12($e_r6, TIME_ISO_ERR_INVALID_RANGE)
+$e_r7 = Call time_iso::parse(0, I64_MAX)
+_ = Call 12($e_r7, TIME_ISO_ERR_INVALID_RANGE)
+$e_r8 = Call time_iso::parse(I64_MIN, 20)
+_ = Call 12($e_r8, TIME_ISO_ERR_INVALID_RANGE)
+
+# Too short & bad separators / non-digits
+_ = Call 20(S_BAD_SHORT19.off, S_BAD_SHORT19.len, TIME_ISO_ERR_TOO_SHORT)
+_ = Call 20(S_BAD_SHORT4.off, S_BAD_SHORT4.len, TIME_ISO_ERR_TOO_SHORT)
+_ = Call 20(S_BAD_SEP_SLASH.off, S_BAD_SEP_SLASH.len, TIME_ISO_ERR_INVALID_FORMAT)
+_ = Call 20(S_BAD_SEP_SPACE.off, S_BAD_SEP_SPACE.len, TIME_ISO_ERR_INVALID_FORMAT)
+_ = Call 20(S_BAD_SEP_LOWT.off, S_BAD_SEP_LOWT.len, TIME_ISO_ERR_INVALID_FORMAT)
+_ = Call 20(S_BAD_SEP_TIME.off, S_BAD_SEP_TIME.len, TIME_ISO_ERR_INVALID_FORMAT)
+_ = Call 20(S_BAD_ALPHA_YR.off, S_BAD_ALPHA_YR.len, TIME_ISO_ERR_INVALID_FORMAT)
+
+# Invalid calendar dates (non-leap Feb 29, 30-day months, out-of-range month/day)
+_ = Call 20(S_BAD_1900_0229.off, S_BAD_1900_0229.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2100_0229.off, S_BAD_2100_0229.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2023_0229.off, S_BAD_2023_0229.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2024_0230.off, S_BAD_2024_0230.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2024_0431.off, S_BAD_2024_0431.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2024_0631.off, S_BAD_2024_0631.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2024_0931.off, S_BAD_2024_0931.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_2024_1131.off, S_BAD_2024_1131.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_MO_00.off, S_BAD_MO_00.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_MO_13.off, S_BAD_MO_13.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_DAY_00.off, S_BAD_DAY_00.len, TIME_ISO_ERR_INVALID_DATE)
+_ = Call 20(S_BAD_DAY_32.off, S_BAD_DAY_32.len, TIME_ISO_ERR_INVALID_DATE)
+
+# Invalid clock times (hour 24, min 60, sec 60)
+_ = Call 20(S_BAD_HR_24.off, S_BAD_HR_24.len, TIME_ISO_ERR_INVALID_TIME)
+_ = Call 20(S_BAD_MN_60.off, S_BAD_MN_60.len, TIME_ISO_ERR_INVALID_TIME)
+_ = Call 20(S_BAD_SC_60.off, S_BAD_SC_60.len, TIME_ISO_ERR_INVALID_TIME)
+
+# Trailing bytes
+_ = Call 20(S_BAD_TRAIL_Z.off, S_BAD_TRAIL_Z.len, TIME_ISO_ERR_TRAILING_BYTES)
+_ = Call 20(S_BAD_TRAIL_ZX.off, S_BAD_TRAIL_ZX.len, TIME_ISO_ERR_TRAILING_BYTES)
+_ = Call 20(S_BAD_TRAIL_TZ.off, S_BAD_TRAIL_TZ.len, TIME_ISO_ERR_TRAILING_BYTES)
+
+# Dense round-trip sweeps across full leap/non-leap/boundary years
+_ = Call 21(19723, 366)
+_ = Call 21(-25567, 365)
+_ = Call 21(-719528, 366)
+_ = Call 21(2932532, 365)
+
+# Dense millisecond round-trip sweeps across epoch & leap/century boundaries
+_ = Call 22(-1000, 2001)
+_ = Call 22(1709164799500, 1001)
+_ = Call 22(-2203891200500, 1001)
+
+$ok = ConstI64 0
+End $ok
+
+# func 27: entry point
+$fn_main = Func time_iso_test::main
+_ = Call 23()
+_ = Call 24()
+_ = Call 25()
+_ = Call 26()
+$pass = ConstI64 0
+End $pass
+
+output $fn_main

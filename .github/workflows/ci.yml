@@ -22,3 +22,15 @@ jobs:
           rul check --module csv/csv.rul
           rul check --module zip/zip.rul
           rul check --module smtp/smtp.rul
+          rul check --module time_iso/time_iso.rul
+          rul check --module time_iso/tests/time_iso_test.rul
+      - name: Run Tier 0 == AOT differential test suites
+        run: |
+          rul link time_iso/time_iso.rul time_iso/tests/time_iso_test.rul -o /tmp/time_iso_test.rl
+          out="$(rul run /tmp/time_iso_test.rl)"
+          echo "$out"
+          echo "$out" | grep -q "Output_i64=0 "
+          rul link --optimize time_iso/time_iso.rul time_iso/tests/time_iso_test.rul -o /tmp/time_iso_test_opt.rl
+          out_opt="$(rul run /tmp/time_iso_test_opt.rl)"
+          echo "$out_opt"
+          echo "$out_opt" | grep -q "Output_i64=0 "

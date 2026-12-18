@@ -1,0 +1,9 @@
+[package]
+name = "time_iso"
+version = "0.1.0"
+repository = "https://github.com/rul-lang/rul-ext"
+subdir = "time_iso"
+entry_module = "time_iso.rul"
+cap = "0x0"
+stdlib_deps = []
+description = "Zero-syscall, zero-FFI ISO-8601 UTC <-> Unix seconds/milliseconds formatter & parser (CAP_NONE, bounded LoopBound, RLFX-safe)"
