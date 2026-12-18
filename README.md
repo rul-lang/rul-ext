@@ -10,7 +10,7 @@
 To keep the core [`rul-lang/rul`](https://github.com/rul-lang/rul) compiler, `O(N)` verifier, and embedded `rul-mcp` onboarding catalog lean and permanently stable while scaling the ecosystem without limit:
 
 1. **Tier 1 — Core `stdlib/` (`rul-lang/rul/stdlib`):** Minimal, universally needed systems & columnar primitives (`vec`, `hashmap`, `slab`, `string`, `str_buf`, `group_by`, `io`, `http`, `http_client`, `ws_frame`, `tls`, `json_tape`, `hex`, `base64`, `sha256`, `sqlite`, `sqlite_stmt`) embedded directly in `rul` and `rul-mcp`.
-2. **Tier 2 — Official Extensions (`rul-lang/rul-ext`, *this repository*):** Domain formats, application protocols, and connectors maintained alongside Rul (`csv`, `zip`, `smtp`, and future packages) — each isolated in its own subdirectory with an explicit `rul.pkg.toml` capability ceiling so consumers link only the packages they actually use.
+2. **Tier 2 — Official Extensions (`rul-lang/rul-ext`, *this repository*):** Domain formats, application protocols, and connectors maintained alongside Rul (`csv`, `zip`, `smtp`, `time_iso`, and future packages) — each isolated in its own subdirectory with an explicit `rul.pkg.toml` capability ceiling so consumers link only the packages they actually use.
 3. **Tier 3 — Community & Domain Packages (`github.com/<org>/<pkg>`):** Decentralized Git-hosted Rul libraries verified by `SHA-256` lockfiles and `CapabilityMask` link-time sandboxing.
 
 ---
@@ -22,6 +22,7 @@ To keep the core [`rul-lang/rul`](https://github.com/rul-lang/rul) compiler, `O(
 | **[`csv`](./csv/csv.rul)** | `csv/csv.rul` | `0x0` (`CAP_NONE`) | *(none)* | Zero-syscall, zero-FFI RFC 4180 CSV parser & writer over `Plain` regions (`LoopBound`-verified, `TaskSpawn` & `RLFX` `.so`/`.dylib`/`.dll` safe). |
 | **[`zip`](./zip/zip.rul)** | `zip/zip.rul` | `0x408` (`CAP_FFI \| CAP_DIVERGE`) | *(none; cross-OS `libz`)* | PKWARE APPNOTE ZIP reader & streaming raw DEFLATE extractor (`libz.so.1` / `libz.1.dylib` / `zlib1.dll`, `worker_safe=true`) with strict ZIP-Slip, multi-layer zip-bomb ratio/size caps, and mandatory CRC-32 checks. |
 | **[`smtp`](./smtp/smtp.rul)** | `smtp/smtp.rul` | `0x408` (`CAP_FFI \| CAP_DIVERGE`) | `tls`, `base64` | RFC 5321 / 4954 / 3207 / 5322 / 2047 SMTP client (`STARTTLS`, implicit TLS 1.2/1.3 via `stdlib/tls.rul`, `AUTH PLAIN`/`LOGIN`, UTF-8 RFC 2047 headers, credential buffer zeroization). |
+| **[`time_iso`](./time_iso/time_iso.rul)** | `time_iso/time_iso.rul` | `0x0` (`CAP_NONE`) | *(none)* | Zero-syscall, zero-FFI bidirectional ISO-8601 UTC <-> Unix seconds/milliseconds formatter & strict parser over `Plain` regions (`0000..=9999` Gregorian, Euclidean floor division, `LoopBound`-verified, `TaskSpawn` & `RLFX` safe). |
 
 ---
 
@@ -34,10 +35,16 @@ Every package in `rul-ext` is a separately verifiable `.rul` module (Section 5b 
 rul check --module csv/csv.rul
 rul check --module zip/zip.rul
 rul check --module smtp/smtp.rul
+rul check --module time_iso/time_iso.rul
 
 # Link an extension module into your application with zero silent capability escalation
 rul link csv/csv.rul src/main.rul -o build/app.rl
+rul link time_iso/time_iso.rul src/main.rul -o build/timestamps.rl
 rul link /path/to/rul/stdlib/tls.rul /path/to/rul/stdlib/base64.rul smtp/smtp.rul src/main.rul -o build/mailer.rl
+
+# Run pure-Rul Tier 0 == Native AOT differential test suites
+rul link time_iso/time_iso.rul time_iso/tests/time_iso_test.rul -o /tmp/time_iso_test.rl
+rul run /tmp/time_iso_test.rl
 ```
 
 *(Decentralized `rul add github.com/rul-lang/rul-ext/<pkg>@<tag>` manifest & `rul-mcp` auto-discovery support is tracked via the `v1.4` Package Management RFC on [`rul-lang/rul` Discussions](https://github.com/rul-lang/rul/discussions/103)).*
