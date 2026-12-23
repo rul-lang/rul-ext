@@ -404,22 +404,32 @@ rc=0; timeout 10 "$BIN" /dev/null >/dev/null 2>"$WORK/err.txt" || rc=$?
 ok "device input rejected with exit 1"
 
 # --------------------------------------------------------------------------------------
-step "10. token length boundary (4096 / 4097 bytes)"
-# Over-long route paths and schema names must be reported as a normal input error
-# (exit 1, <file>:<line> on stderr) - never a crash (70), a hang (124) or silent success.
+step "10. token length boundary (4096 / 4097 bytes, over-long line)"
+# Long route paths and schema names are valid input: they must be accepted (exit 0)
+# and appear in the generated spec - never a crash (70) or a hang (124).
 for n in 4096 4097; do
   tok="$(python3 -c "print('a' * $n)")"
   printf '# @openapi GET /%s\n# @response 200 none\n' "$tok" >"$WORK/longpath$n.rul"
   printf '# @openapi.schema %s { id: string }\n' "$tok" >"$WORK/longschema$n.rul"
   for kind in longpath longschema; do
-    rc=0; timeout 20 "$BIN" "$WORK/$kind$n.rul" >/dev/null 2>"$WORK/err.txt" || rc=$?
+    rc=0; timeout 20 "$BIN" --out "$WORK/$kind$n.json" "$WORK/$kind$n.rul" >/dev/null 2>"$WORK/err.txt" || rc=$?
     [ "$rc" -ne 70 ] || die "$kind$n: CLI crashed with exit 70"
     [ "$rc" -ne 124 ] || die "$kind$n: CLI hung"
-    [ "$rc" -eq 1 ] || die "$kind$n: expected exit 1, got $rc"
-    grep -Eq "$kind$n\.rul:[0-9]+: " "$WORK/err.txt" || die "$kind$n: expected '<file>:<line>' on stderr"
-    ok "$kind $n bytes: exit 1 with <file>:<line>"
+    [ "$rc" -eq 0 ] || die "$kind$n: expected exit 0, got $rc"
+    grep -q "$tok" "$WORK/$kind$n.json" || die "$kind$n: token missing from generated spec"
+    ok "$kind $n bytes: accepted (exit 0)"
   done
 done
+# A single annotation line beyond the core line cap must be a normal input error
+# (exit 1, <file>:<line> on stderr), not a crash.
+tok="$(python3 -c "print('a' * 950000)")"
+printf '# @openapi GET /ok\n# @response 200 none\n# @openapi GET /%s\n' "$tok" >"$WORK/longline.rul"
+rc=0; timeout 30 "$BIN" "$WORK/longline.rul" >/dev/null 2>"$WORK/err.txt" || rc=$?
+[ "$rc" -ne 70 ] || die "longline: CLI crashed with exit 70"
+[ "$rc" -ne 124 ] || die "longline: CLI hung"
+[ "$rc" -eq 1 ] || die "longline: expected exit 1, got $rc"
+grep -Eq 'longline\.rul:[0-9]+: ' "$WORK/err.txt" || die "longline: expected '<file>:<line>' on stderr"
+ok "over-long line (950000 bytes): exit 1 with <file>:<line>"
 
 # --help prints usage on stdout and exits 0.
 "$BIN" --help >"$WORK/help.txt" || die "--help should exit 0"
