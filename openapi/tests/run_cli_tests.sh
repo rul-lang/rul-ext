@@ -175,7 +175,10 @@ ok "stdout mode"
   || die "--out/--docs-out failed"
 ok "--title --version --server --out --docs-out (scalar default)"
 
-"$BIN" --out "$WORK/openapi-plain.json" --docs-out "$WORK/docs-swagger.html" --docs-mode swagger \
+"$BIN" --out "$WORK/openapi-plain.json" "${FILES[@]}" || die "--out failed"
+ok "--out (no overrides)"
+
+"$BIN" --out "$WORK/openapi-swagger.json" --docs-out "$WORK/docs-swagger.html" --docs-mode swagger \
   --spec-url "/specs/v1&x=\"1\".json" --title "Fix <b>ture</b> & Co" "${FILES[@]}" \
   || die "--docs-mode swagger failed"
 ok "--docs-mode swagger with hostile title and spec URL"
@@ -229,7 +232,7 @@ if mode == "override":
     urls = [s["url"] for s in doc["servers"]]
     check("https://one.example.com" in urls and "https://two.example.com" in urls, "--server entries present")
 
-if mode in ("stdout", "override"):
+if mode in ("stdout", "override", "routes"):
     check("/api/v1/customers" in paths, "collection route present")
     check("/api/v1/customers/{id}" in paths, "{id} route present")
     check(not any(":id" in key for key in paths), "no ':id' key survives normalisation")
@@ -271,7 +274,7 @@ if mode in ("stdout", "override"):
 
     blob = json.dumps(doc, ensure_ascii=False)
     check("Nguyễn Văn Á" in blob, "UTF-8 description preserved")
-    check('Quote "escaped" here' in blob, "escaped quotes decoded")
+    check(props["email"].get("description") == 'Quote "escaped" here', "escaped quotes decoded")
 
 print("ok")
 PYEOF
@@ -280,7 +283,9 @@ ok "stdout JSON: valid, no duplicate keys, annotation info/server/schemas/securi
 python3 "$WORK/validate.py" override "$WORK/openapi.json" >/dev/null || die "override JSON validation"
 ok "--out JSON: CLI overrides + routes + schemas"
 python3 "$WORK/validate.py" stdout "$WORK/openapi-plain.json" >/dev/null || die "plain --out JSON validation"
-ok "second --out JSON identical in content to annotations"
+ok "--out JSON without overrides keeps annotation info/server"
+python3 "$WORK/validate.py" routes "$WORK/openapi-swagger.json" >/dev/null || die "swagger-run JSON validation"
+ok "JSON written alongside the swagger page is valid"
 cmp -s "$WORK/stdout.json" "$WORK/openapi-plain.json" || die "stdout and --out JSON differ"
 ok "stdout and --out output are byte-identical"
 
