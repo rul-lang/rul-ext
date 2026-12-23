@@ -24,6 +24,10 @@ jobs:
           rul check --module smtp/smtp.rul
           rul check --module time_iso/time_iso.rul
           rul check --module time_iso/tests/time_iso_test.rul
+          rul check --module openapi/openapi.rul
+          rul check --shared openapi/openapi.rul
+          rul check --module openapi/rul_openapi_cli.rul
+          rul check --module openapi/tests/openapi_test.rul
       - name: Run Tier 0 == AOT differential test suites
         run: |
           rul link time_iso/time_iso.rul time_iso/tests/time_iso_test.rul -o /tmp/time_iso_test.rl
@@ -34,3 +38,13 @@ jobs:
           out_opt="$(rul run /tmp/time_iso_test_opt.rl)"
           echo "$out_opt"
           echo "$out_opt" | grep -q "Output_i64=0 "
+          rul link openapi/openapi.rul openapi/tests/openapi_test.rul -o /tmp/openapi_test.rl
+          out="$(rul run /tmp/openapi_test.rl)"
+          echo "$out"
+          echo "$out" | grep -q "Output_i64=0 "
+          rul link --optimize openapi/openapi.rul openapi/tests/openapi_test.rul -o /tmp/openapi_test_opt.rl
+          out_opt="$(rul run /tmp/openapi_test_opt.rl)"
+          echo "$out_opt"
+          echo "$out_opt" | grep -q "Output_i64=0 "
+      - name: Build and test the static rul-openapi CLI
+        run: bash openapi/tests/run_cli_tests.sh

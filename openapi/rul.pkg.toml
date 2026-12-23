@@ -1,0 +1,9 @@
+[package]
+name = "openapi"
+version = "0.1.0"
+repository = "https://github.com/rul-lang/rul-ext"
+subdir = "openapi"
+entry_module = "openapi.rul"
+cap = "0x0"
+stdlib_deps = []
+description = "Zero-syscall, zero-FFI OpenAPI 3.1.0 annotation scanner, validator, RFC 8259 JSON emitter, and Scalar/Swagger UI HTML renderer (CAP_NONE, bounded LoopBound, RLFX-safe)"
