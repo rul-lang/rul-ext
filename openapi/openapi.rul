@@ -52,6 +52,8 @@ const OPENAPI_INIT_OUT = 65536
 const OPENAPI_INIT_POOL = 65536
 const OPENAPI_GROW_STEP = 65536
 const CHUNK_SIZE = 4096
+# Longest accepted single input line (bytes, excluding LF/CR); longer lines return ERR_LIMIT_EXCEEDED.
+const OPENAPI_MAX_LINE = 900000
 
 # Error codes
 const ERR_OK = 0
@@ -103,9 +105,10 @@ const META_INFO_TITLE_SET = 29
 const META_INFO_VER_SET = 30
 const META_INFO_DESC_SET = 31
 const META_DOCS_MODE = 32
+const META_CUR_LINE = 33
 const META_HEADER_MIN = 64
 
-# Table bases, capacities, and strides in openapi.meta (total = 64064 <= 65536)
+# Table bases, capacities, and strides in openapi.meta (total = 65430 <= 65536)
 const MAX_SERVERS = 64
 const TBL_SERVERS_BASE = 64
 const TBL_SERVERS_STRIDE = 4
@@ -141,6 +144,17 @@ const TBL_RESPS_STRIDE = 8
 const MAX_OPSEC = 512
 const TBL_OPSEC_BASE = 62528
 const TBL_OPSEC_STRIDE = 3
+
+# Packed 1-based source line numbers of every unresolved-able schema reference, three 21-bit
+# lines per i64 word (lines <= 1 MiB < 2^21): schema fields, @response entries, @security entries.
+# (@request lines live in op slot 15.)
+const LINES_PER_WORD = 3
+const LINE_SCALE1 = 2097152
+const LINE_SCALE2 = 4398046511104
+const LINE_MAX = 2097151
+const TBL_FLINES_BASE = 64064
+const TBL_RLINES_BASE = 64747
+const TBL_SLINES_BASE = 65259
 
 # Type kinds
 const TYPE_NONE = 0
@@ -217,40 +231,48 @@ const CH_z = 122
 const CH_LBRACE = 123
 const CH_RBRACE = 125
 const CH_DEL = 127
+const B_E2 = 226
+const B_80 = 128
+const B_A8 = 168
+const B_A9 = 169
 
 export region openapi.src 0
 export region openapi.out 1
 export region openapi.pool 2
 export region openapi.meta 3
 
-export func openapi::init 50
-export func openapi::begin_spec 51
-export func openapi::scan_source 52
-export func openapi::finish_json 53
-export func openapi::out_len 54
-export func openapi::last_error 55
-export func openapi::last_error_line 56
-export func openapi::op_count 57
-export func openapi::schema_count 58
-export func openapi::set_docs_mode 59
-export func openapi::render_docs_html 60
+export func openapi::init 52
+export func openapi::begin_spec 53
+export func openapi::scan_source 54
+export func openapi::finish_json 55
+export func openapi::out_len 56
+export func openapi::last_error 57
+export func openapi::last_error_line 58
+export func openapi::op_count 59
+export func openapi::schema_count 60
+export func openapi::set_docs_mode 61
+export func openapi::render_docs_html 62
 
-c_export 0 func=50 sym="rul_openapi_init" params=none ret=i64
-c_export 1 func=51 sym="rul_openapi_begin_spec" params=none ret=i64
-c_export 2 func=52 sym="rul_openapi_scan_source" params=i64,i64 ret=i64
-c_export 3 func=53 sym="rul_openapi_finish_json" params=none ret=i64
-c_export 4 func=54 sym="rul_openapi_out_len" params=none ret=i64
-c_export 5 func=55 sym="rul_openapi_last_error" params=none ret=i64
-c_export 6 func=56 sym="rul_openapi_last_error_line" params=none ret=i64
-c_export 7 func=57 sym="rul_openapi_op_count" params=none ret=i64
-c_export 8 func=58 sym="rul_openapi_schema_count" params=none ret=i64
-c_export 9 func=59 sym="rul_openapi_set_docs_mode" params=i64 ret=i64
-c_export 10 func=60 sym="rul_openapi_render_docs_html" params=i64,i64,i64,i64 ret=i64
+c_export 0 func=52 sym="rul_openapi_init" params=none ret=i64
+c_export 1 func=53 sym="rul_openapi_begin_spec" params=none ret=i64
+c_export 2 func=54 sym="rul_openapi_scan_source" params=i64,i64 ret=i64
+c_export 3 func=55 sym="rul_openapi_finish_json" params=none ret=i64
+c_export 4 func=56 sym="rul_openapi_out_len" params=none ret=i64
+c_export 5 func=57 sym="rul_openapi_last_error" params=none ret=i64
+c_export 6 func=58 sym="rul_openapi_last_error_line" params=none ret=i64
+c_export 7 func=59 sym="rul_openapi_op_count" params=none ret=i64
+c_export 8 func=60 sym="rul_openapi_schema_count" params=none ret=i64
+c_export 9 func=61 sym="rul_openapi_set_docs_mode" params=i64 ret=i64
+c_export 10 func=62 sym="rul_openapi_render_docs_html" params=i64,i64,i64,i64 ret=i64
 
-# Fixed loop-bound proofs (all hi <= 65536 <= 1_000_000)
-proof 1 rule=loop_bound target=0 lo=0 hi=64 witness=0
+# Fixed loop-bound proofs (all hi <= 1_000_000)
+# proof 1 / proof 3 bound every un-chunked scan over a single input line or token. The scanner
+# rejects any line longer than OPENAPI_MAX_LINE (< 1_000_000) with ERR_LIMIT_EXCEEDED before a
+# token scan can run, so these loops can never exhaust their bound. Chunked scans (outer proof 2
+# x inner CHUNK_SIZE steps) cover whole-buffer copies up to 1 MiB.
+proof 1 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
 proof 2 rule=loop_bound target=0 lo=0 hi=512 witness=0
-proof 3 rule=loop_bound target=0 lo=0 hi=4096 witness=0
+proof 3 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
 proof 4 rule=loop_bound target=0 lo=0 hi=65536 witness=0
 
 data seg 0 {
@@ -377,8 +399,8 @@ data seg 0 {
   K_J_SS_BF = hex "2c22626561726572466f726d6174223a"
   K_H_HEAD1 = hex "3c21646f63747970652068746d6c3e0a3c68746d6c206c616e673d22656e223e0a3c686561643e0a3c6d65746120636861727365743d227574662d38223e0a3c6d657461206e616d653d2276696577706f72742220636f6e74656e743d2277696474683d6465766963652d77696474682c696e697469616c2d7363616c653d31223e0a3c7469746c653e"
   K_H_SCALAR_MID = hex "3c2f7469746c653e0a3c2f686561643e0a3c626f64793e0a3c7363726970742069643d226170692d7265666572656e63652220646174612d75726c3d22"
-  K_H_SCALAR_END = hex "223e3c2f7363726970743e0a3c736372697074207372633d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f407363616c61722f6170692d7265666572656e6365223e3c2f7363726970743e0a3c2f626f64793e0a3c2f68746d6c3e0a"
-  K_H_SWAG_MID = hex "3c2f7469746c653e0a3c6c696e6b2072656c3d227374796c6573686565742220687265663d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f737761676765722d75692d6469737440352f737761676765722d75692e637373223e0a3c2f686561643e0a3c626f64793e0a3c6469762069643d22737761676765722d7569223e3c2f6469763e0a3c736372697074207372633d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f737761676765722d75692d6469737440352f737761676765722d75692d62756e646c652e6a73223e3c2f7363726970743e0a3c7363726970743e77696e646f772e6f6e6c6f61643d66756e6374696f6e28297b77696e646f772e75693d53776167676572554942756e646c65287b75726c3a22"
+  K_H_SCALAR_END = hex "223e3c2f7363726970743e0a3c736372697074207372633d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f407363616c61722f6170692d7265666572656e636540312e38392e302f646973742f62726f777365722f7374616e64616c6f6e652e6a732220696e746567726974793d227368613338342d786532542f7657706e41382f47794876364539342f7141462f416a776a39557a564932513566526f6e30766f467a753552524949632b332b5844734670357a42222063726f73736f726967696e3d22616e6f6e796d6f7573223e3c2f7363726970743e0a3c2f626f64793e0a3c2f68746d6c3e0a"
+  K_H_SWAG_MID = hex "3c2f7469746c653e0a3c6c696e6b2072656c3d227374796c6573686565742220687265663d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f737761676765722d75692d6469737440352e33362e302f737761676765722d75692e6373732220696e746567726974793d227368613338342d7a2f417453614f48476e354d4a3561754148585579706f6879776c49574c425a6f316a65476d686470564962436e466878414839326377645634316f79494e63222063726f73736f726967696e3d22616e6f6e796d6f7573223e0a3c2f686561643e0a3c626f64793e0a3c6469762069643d22737761676765722d7569223e3c2f6469763e0a3c736372697074207372633d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f737761676765722d75692d6469737440352e33362e302f737761676765722d75692d62756e646c652e6a732220696e746567726974793d227368613338342d66557052674331397950796b54717a64725562644167384e54697531364e454b66395531324a2b494a574367382f316d45493866322b5045497a36305779642b222063726f73736f726967696e3d22616e6f6e796d6f7573223e3c2f7363726970743e0a3c7363726970743e77696e646f772e6f6e6c6f61643d66756e6374696f6e28297b77696e646f772e75693d53776167676572554942756e646c65287b75726c3a22"
   K_H_SWAG_END = hex "222c646f6d5f69643a2223737761676765722d7569227d293b7d3b3c2f7363726970743e0a3c2f626f64793e0a3c2f68746d6c3e0a"
   K_E_BS = hex "5c5c"
   K_E_QT = hex "5c22"
@@ -393,6 +415,8 @@ data seg 0 {
   K_E_JS_GT = hex "5c7530303365"
   K_E_JS_AMP = hex "5c7530303236"
   K_E_JS_SL = hex "5c2f"
+  K_E_JS_LS = hex "5c7532303238"
+  K_E_JS_PS = hex "5c7532303239"
 }
 
 # Region declarations (all Plain, lo=0)
@@ -439,30 +463,32 @@ proof auto rule=func_sig target=33 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=34 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=35 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=36 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=37 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=38 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=39 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=39 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=40 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=41 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=41 lo=3 hi=i64,i64,i64 witness=i64
 proof auto rule=func_sig target=42 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=43 lo=3 hi=i64,i64,i64 witness=i64
-proof auto rule=func_sig target=44 lo=4 hi=i64,i64,i64,i64 witness=i64
-proof auto rule=func_sig target=45 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=46 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=47 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=48 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=43 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=44 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=45 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=46 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=47 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=48 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=49 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=50 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=51 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=52 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=50 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=51 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=52 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=53 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=54 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=54 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=55 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=56 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=57 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=58 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=59 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=60 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=59 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=60 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=61 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=62 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=37 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=38 lo=2 hi=i64,i64 witness=i64
 
 # Region effects
 proof auto rule=func_region_effect func=0 slot=none pre=owned post=owned
@@ -503,30 +529,32 @@ func_region_effect func=33 slots=0,2,3 pre=owned post=owned
 func_region_effect func=34 slots=0,2,3 pre=owned post=owned
 func_region_effect func=35 slots=0,2,3 pre=owned post=owned
 func_region_effect func=36 slots=0,2,3 pre=owned post=owned
-func_region_effect func=37 slots=0,2,3 pre=owned post=owned
-func_region_effect func=38 slots=0,2,3 pre=owned post=owned
 func_region_effect func=39 slots=0,2,3 pre=owned post=owned
 func_region_effect func=40 slots=0,2,3 pre=owned post=owned
 func_region_effect func=41 slots=0,2,3 pre=owned post=owned
 func_region_effect func=42 slots=0,2,3 pre=owned post=owned
 func_region_effect func=43 slots=0,2,3 pre=owned post=owned
-func_region_effect func=44 slots=1,2,3 pre=owned post=owned
-func_region_effect func=45 slots=1,2,3 pre=owned post=owned
+func_region_effect func=44 slots=0,2,3 pre=owned post=owned
+func_region_effect func=45 slots=0,2,3 pre=owned post=owned
 func_region_effect func=46 slots=1,2,3 pre=owned post=owned
-func_region_effect func=47 slots=0 pre=owned post=owned
-func_region_effect func=48 slots=0,1,3 pre=owned post=owned
-func_region_effect func=49 slots=0,1,3 pre=owned post=owned
-func_region_effect func=50 slots=0..=3 pre=owned post=owned
-func_region_effect func=51 slots=0..=3 pre=owned post=owned
+func_region_effect func=47 slots=1,2,3 pre=owned post=owned
+func_region_effect func=48 slots=1,2,3 pre=owned post=owned
+func_region_effect func=49 slots=0 pre=owned post=owned
+func_region_effect func=50 slots=0,1,3 pre=owned post=owned
+func_region_effect func=51 slots=0,1,3 pre=owned post=owned
 func_region_effect func=52 slots=0..=3 pre=owned post=owned
 func_region_effect func=53 slots=0..=3 pre=owned post=owned
-func_region_effect func=54 slots=3 pre=owned post=owned
-func_region_effect func=55 slots=3 pre=owned post=owned
+func_region_effect func=54 slots=0..=3 pre=owned post=owned
+func_region_effect func=55 slots=0..=3 pre=owned post=owned
 func_region_effect func=56 slots=3 pre=owned post=owned
 func_region_effect func=57 slots=3 pre=owned post=owned
 func_region_effect func=58 slots=3 pre=owned post=owned
-func_region_effect func=59 slots=0..=3 pre=owned post=owned
-func_region_effect func=60 slots=0..=3 pre=owned post=owned
+func_region_effect func=59 slots=3 pre=owned post=owned
+func_region_effect func=60 slots=3 pre=owned post=owned
+func_region_effect func=61 slots=0..=3 pre=owned post=owned
+func_region_effect func=62 slots=0..=3 pre=owned post=owned
+func_region_effect func=37 slots=3 pre=owned post=owned
+func_region_effect func=38 slots=3 pre=owned post=owned
 
 # func 0: is_ws(ch) -> 1 if space or tab else 0
 Func 0
@@ -2341,8 +2369,76 @@ RegionStore 3 META_SCHEME_COUNT $f36_ncnt
 $f36_ok = ConstI64 0
 End $f36_ok
 
-# func 37: parse_schema_fields_chunk(pos, end) -> 0 (open), 1 (closed '}'), or <0
+# func 37: lines_put(base, idx, line) -> 0
+# Stores a 1-based source line (clamped to 21 bits) at packed slot idx of the table at base.
+# Only constant divisors are used (CAP_NONE: no DIVERGE).
 Func 37
+local %base = 0
+local %idx = 1
+local %line = 2
+local %w = 3
+local %k = 4
+local %scale = 5
+local %old = 6
+$f61_big = CmpGt %line LINE_MAX
+If $f61_big
+  %line = LINE_MAX
+End
+%w = Div %idx 3
+$f61_w3 = Mul %w 3
+%k = Sub %idx $f61_w3
+$f61_slot = Add %base %w
+$f61_word = RegionLoad 3 $f61_slot
+%scale = 1
+%old = Rem $f61_word 2097152
+$f61_k1 = CmpEq %k 1
+If $f61_k1
+  %scale = LINE_SCALE1
+  $f61_q1 = Div $f61_word 2097152
+  %old = Rem $f61_q1 2097152
+End
+$f61_k2 = CmpEq %k 2
+If $f61_k2
+  %scale = LINE_SCALE2
+  $f61_q2 = Div $f61_word 4398046511104
+  %old = Rem $f61_q2 2097152
+End
+$f61_sub = Mul %old %scale
+$f61_add = Mul %line %scale
+$f61_w1 = Sub $f61_word $f61_sub
+$f61_w2 = Add $f61_w1 $f61_add
+RegionStore 3 $f61_slot $f61_w2
+$f61_ok = ConstI64 0
+End $f61_ok
+
+# func 38: lines_get(base, idx) -> 1-based source line (0 if unknown)
+Func 38
+local %base = 0
+local %idx = 1
+local %w = 2
+local %k = 3
+local %line = 4
+%w = Div %idx 3
+$f62_w3 = Mul %w 3
+%k = Sub %idx $f62_w3
+$f62_slot = Add %base %w
+$f62_word = RegionLoad 3 $f62_slot
+%line = Rem $f62_word 2097152
+$f62_k1 = CmpEq %k 1
+If $f62_k1
+  $f62_q1 = Div $f62_word 2097152
+  %line = Rem $f62_q1 2097152
+End
+$f62_k2 = CmpEq %k 2
+If $f62_k2
+  $f62_q2 = Div $f62_word 4398046511104
+  %line = Rem $f62_q2 2097152
+End
+$f62_ret = LocalGet 4
+End $f62_ret
+
+# func 39: parse_schema_fields_chunk(pos, end) -> 0 (open), 1 (closed '}'), or <0
+Func 39
 local %pos = 0
 local %end = 1
 local %fn_off = 2
@@ -2516,6 +2612,8 @@ Loop proof=2
   RegionStore 3 $f37_fb5 %req
   RegionStore 3 $f37_fb6 %doff
   RegionStore 3 $f37_fb7 %dlen
+  $f37_cur_line = RegionLoad 3 META_CUR_LINE
+  _ = Call 37(TBL_FLINES_BASE, $f37_fcnt, $f37_cur_line)
   $f37_nfcnt = Add $f37_fcnt 1
   RegionStore 3 META_FIELD_COUNT $f37_nfcnt
   # Increment schema field_count
@@ -2555,8 +2653,8 @@ End
 $f37_open = ConstI64 0
 End $f37_open
 
-# func 38: parse_schema_start(pos, end) -> 0 or <0
-Func 38
+# func 40: parse_schema_start(pos, end) -> 0 or <0
+Func 40
 local %pos = 0
 local %end = 1
 local %noff = 2
@@ -2629,7 +2727,7 @@ $f38_nscnt = Add $f38_scnt 1
 RegionStore 3 META_SCHEMA_COUNT $f38_nscnt
 RegionStore 3 META_CUR_SCHEMA_IDX $f38_scnt
 RegionStore 3 META_IN_SCHEMA 1
-$f38_rc = Call 37(%pos, %end)
+$f38_rc = Call 39(%pos, %end)
 $f38_rbad = CmpLt $f38_rc 0
 If $f38_rbad
   RegionStore 3 META_IN_SCHEMA 0
@@ -2642,8 +2740,8 @@ End
 $f38_ok = ConstI64 0
 End $f38_ok
 
-# func 39: parse_op_start(pos, end, line_no) -> 0 or <0
-Func 39
+# func 41: parse_op_start(pos, end, line_no) -> 0 or <0
+Func 41
 local %pos = 0
 local %end = 1
 local %line_no = 2
@@ -3032,9 +3130,9 @@ RegionStore 3 META_ACTIVE_OP %op_idx
 $f39_ok = ConstI64 0
 End $f39_ok
 
-# func 40: parse_param_line(pos, end) -> 0 or <0
+# func 42: parse_param_line(pos, end) -> 0 or <0
 # @param <query|header|path> <name> <type>[?] ["<desc>"]
-Func 40
+Func 42
 local %pos = 0
 local %end = 1
 local %t_off = 2
@@ -3241,9 +3339,9 @@ RegionStore 3 META_PARAM_COUNT $f40_npcnt
 $f40_ok = ConstI64 0
 End $f40_ok
 
-# func 41: parse_request_line(pos, end) -> 0 or <0
+# func 43: parse_request_line(pos, end) -> 0 or <0
 # @request <SchemaName|array<SchemaName>>
-Func 41
+Func 43
 local %pos = 0
 local %end = 1
 local %toff = 2
@@ -3290,12 +3388,15 @@ $f41_o11 = Add $f41_ob 11
 RegionStore 3 $f41_o9 $f41_tkind
 RegionStore 3 $f41_o10 $f41_roff
 RegionStore 3 $f41_o11 $f41_rlen
+$f41_o15 = Add $f41_ob 15
+$f41_cur_line = RegionLoad 3 META_CUR_LINE
+RegionStore 3 $f41_o15 $f41_cur_line
 $f41_ok = ConstI64 0
 End $f41_ok
 
-# func 42: parse_response_line(pos, end) -> 0 or <0
+# func 44: parse_response_line(pos, end) -> 0 or <0
 # @response <status> <SchemaName|array<SchemaName>|none> ["<desc>"]
-Func 42
+Func 44
 local %pos = 0
 local %end = 1
 local %soff = 2
@@ -3446,6 +3547,8 @@ If $f42_has_ex
   RegionStore 3 $f42_rb5 %rlen
   RegionStore 3 $f42_rb6 %doff
   RegionStore 3 $f42_rb7 %dlen
+  $f42_cur_line_a = RegionLoad 3 META_CUR_LINE
+  _ = Call 37(TBL_RLINES_BASE, $f42_ex, $f42_cur_line_a)
   Return 0
 End
 
@@ -3472,19 +3575,22 @@ RegionStore 3 $f42_rb24 %roff
 RegionStore 3 $f42_rb25 %rlen
 RegionStore 3 $f42_rb26 %doff
 RegionStore 3 $f42_rb27 %dlen
+$f42_cur_line_b = RegionLoad 3 META_CUR_LINE
+_ = Call 37(TBL_RLINES_BASE, $f42_rcnt, $f42_cur_line_b)
 $f42_nrcnt = Add $f42_rcnt 1
 RegionStore 3 META_RESP_COUNT $f42_nrcnt
 $f42_ok = ConstI64 0
 End $f42_ok
 
-# func 43: process_line(line_start, line_end, line_no) -> 0 or <0
-Func 43
+# func 45: process_line(line_start, line_end, line_no) -> 0 or <0
+Func 45
 local %pos = 0
 local %end = 1
 local %line_no = 2
 local %tag_off = 3
 local %tag_len = 4
 
+RegionStore 3 META_CUR_LINE %line_no
 %pos = Call 26(%pos, %end)
 $f43_has_ch = CmpLt %pos %end
 $f43_is_blank = MaskNot $f43_has_ch
@@ -3519,7 +3625,7 @@ End
 $f43_in_sch3 = RegionLoad 3 META_IN_SCHEMA
 $f43_sch_open3 = CmpEq $f43_in_sch3 1
 If $f43_sch_open3
-  $f43_rc_s = Call 37(%pos, %end)
+  $f43_rc_s = Call 39(%pos, %end)
   $f43_sbad = CmpLt $f43_rc_s 0
   If $f43_sbad
     Return $f43_rc_s
@@ -3592,7 +3698,7 @@ $f43_d_sch = Call 17(%tag_off, %tag_len, K_D_SCHEMA.off, K_D_SCHEMA.len)
 $f43_h_sch = CmpEq $f43_d_sch 1
 If $f43_h_sch
   RegionStore 3 META_ACTIVE_OP -1
-  $f43_r_sch = Call 38(%pos, %end)
+  $f43_r_sch = Call 40(%pos, %end)
   Return $f43_r_sch
 End
 
@@ -3600,7 +3706,7 @@ $f43_d_op = Call 17(%tag_off, %tag_len, K_D_OPENAPI.off, K_D_OPENAPI.len)
 $f43_h_op = CmpEq $f43_d_op 1
 If $f43_h_op
   RegionStore 3 META_ACTIVE_OP -1
-  $f43_r_op = Call 39(%pos, %end, %line_no)
+  $f43_r_op = Call 41(%pos, %end, %line_no)
   Return $f43_r_op
 End
 
@@ -3762,6 +3868,8 @@ If $f43_h_sec
   RegionStore 3 $f43_osb $f43_op_idx
   RegionStore 3 $f43_osb1 $f43_po5
   RegionStore 3 $f43_osb2 $f43_se_len
+  $f43_cur_line_s = RegionLoad 3 META_CUR_LINE
+  _ = Call 37(TBL_SLINES_BASE, $f43_oscnt, $f43_cur_line_s)
   $f43_noscnt = Add $f43_oscnt 1
   RegionStore 3 META_OPSEC_COUNT $f43_noscnt
   Return 0
@@ -3770,21 +3878,21 @@ End
 $f43_d_param = Call 17(%tag_off, %tag_len, K_D_PARAM.off, K_D_PARAM.len)
 $f43_h_param = CmpEq $f43_d_param 1
 If $f43_h_param
-  $f43_r_par = Call 40(%pos, %end)
+  $f43_r_par = Call 42(%pos, %end)
   Return $f43_r_par
 End
 
 $f43_d_req = Call 17(%tag_off, %tag_len, K_D_REQ.off, K_D_REQ.len)
 $f43_h_req = CmpEq $f43_d_req 1
 If $f43_h_req
-  $f43_r_req = Call 41(%pos, %end)
+  $f43_r_req = Call 43(%pos, %end)
   Return $f43_r_req
 End
 
 $f43_d_resp = Call 17(%tag_off, %tag_len, K_D_RESP.off, K_D_RESP.len)
 $f43_h_resp = CmpEq $f43_d_resp 1
 If $f43_h_resp
-  $f43_r_resp = Call 42(%pos, %end)
+  $f43_r_resp = Call 44(%pos, %end)
   Return $f43_r_resp
 End
 
@@ -3812,9 +3920,9 @@ End
 $f43_err = ConstI64 ERR_SYNTAX
 End $f43_err
 
-# func 44: emit_type_schema(type_kind, ref_off, ref_len, has_desc) -> 0 or ERR_LIMIT_EXCEEDED
+# func 46: emit_type_schema(type_kind, ref_off, ref_len, has_desc) -> 0 or ERR_LIMIT_EXCEEDED
 # When has_desc == 1, description (pool_off, pool_len) is read from META_TMP4, META_TMP5.
-Func 44
+Func 46
 local %tkind = 0
 local %roff = 1
 local %rlen = 2
@@ -4062,8 +4170,8 @@ End
 $f44_end_b = Call 12(CH_RBRACE)
 End $f44_end_b
 
-# func 45: emit_operation(op_idx) -> 0 or ERR_LIMIT_EXCEEDED
-Func 45
+# func 47: emit_operation(op_idx) -> 0 or ERR_LIMIT_EXCEEDED
+Func 47
 local %op_idx = 0
 local %ob = 1
 local %has_f = 2
@@ -4518,7 +4626,7 @@ Loop proof=3
     If $f45_rps1b
       Return $f45_rps1
     End
-    $f45_rps2 = Call 44($f45_ptk, $f45_proff, $f45_prlen, 0)
+    $f45_rps2 = Call 46($f45_ptk, $f45_proff, $f45_prlen, 0)
     $f45_rps2b = CmpLt $f45_rps2 0
     If $f45_rps2b
       Return $f45_rps2
@@ -4565,7 +4673,7 @@ If $f45_has_req
   If $f45_rrb1b
     Return $f45_rrb1
   End
-  $f45_rrb2 = Call 44($f45_req_k, $f45_req_o, $f45_req_l, 0)
+  $f45_rrb2 = Call 46($f45_req_k, $f45_req_o, $f45_req_l, 0)
   $f45_rrb2b = CmpLt $f45_rrb2 0
   If $f45_rrb2b
     Return $f45_rrb2
@@ -4667,7 +4775,7 @@ Loop proof=3
       If $f45_rrc1b
         Return $f45_rrc1
       End
-      $f45_rrc2 = Call 44($f45_bk, $f45_broff, $f45_brlen, 0)
+      $f45_rrc2 = Call 46($f45_bk, $f45_broff, $f45_brlen, 0)
       $f45_rrc2b = CmpLt $f45_rrc2 0
       If $f45_rrc2b
         Return $f45_rrc2
@@ -4712,8 +4820,8 @@ End
 $f45_close_op = Call 12(CH_RBRACE)
 End $f45_close_op
 
-# func 46: emit_components() -> 0 or ERR_LIMIT_EXCEEDED
-Func 46
+# func 48: emit_components() -> 0 or ERR_LIMIT_EXCEEDED
+Func 48
 local %scnt = 0
 local %ss_cnt = 1
 local %i = 2
@@ -4827,7 +4935,7 @@ If $f46_has_s
       End
       RegionStore 3 META_TMP4 $f46_fdoff
       RegionStore 3 META_TMP5 $f46_fdlen
-      $f46_rft = Call 44($f46_ftk, $f46_froff, $f46_frlen, 1)
+      $f46_rft = Call 46($f46_ftk, $f46_froff, $f46_frlen, 1)
       $f46_rftb = CmpLt $f46_rft 0
       If $f46_rftb
         Return $f46_rft
@@ -5075,8 +5183,8 @@ End
 $f46_comp_end = Call 12(CH_RBRACE)
 End $f46_comp_end
 
-# func 47: validate_spec_url(off, len) -> 0 or ERR_UNSAFE_URL
-Func 47
+# func 49: validate_spec_url(off, len) -> 0 or ERR_UNSAFE_URL
+Func 49
 local %off = 0
 local %len = 1
 local %i = 2
@@ -5086,7 +5194,7 @@ $f47_empty = CmpLt %len 1
 If $f47_empty
   Return ERR_UNSAFE_URL
 End
-# Reject any control char (<= 0x1F or 0x7F)
+# Reject any control char (<= 0x1F or 0x7F) and any backslash (browsers treat '\\' as '/')
 %i = 0
 Block
 Loop proof=2
@@ -5110,7 +5218,9 @@ Loop proof=2
     $f47_b = Cast $f47_bu
     $f47_ctrl = CmpLt $f47_b 32
     $f47_del = CmpEq $f47_b CH_DEL
-    $f47_bad = MaskOr $f47_ctrl $f47_del
+    $f47_bs = CmpEq $f47_b CH_BSLASH
+    $f47_bad0 = MaskOr $f47_ctrl $f47_del
+    $f47_bad = MaskOr $f47_bad0 $f47_bs
     If $f47_bad
       Return ERR_UNSAFE_URL
     End
@@ -5185,8 +5295,8 @@ End
 $f47_err = ConstI64 ERR_UNSAFE_URL
 End $f47_err
 
-# func 48: out_html_escaped_src(off, len) -> 0 or ERR_LIMIT_EXCEEDED
-Func 48
+# func 50: out_html_escaped_src(off, len) -> 0 or ERR_LIMIT_EXCEEDED
+Func 50
 local %off = 0
 local %len = 1
 local %i = 2
@@ -5274,13 +5384,14 @@ End
 $f48_ok = ConstI64 0
 End $f48_ok
 
-# func 49: out_js_escaped_src(off, len) -> 0 or ERR_LIMIT_EXCEEDED
-Func 49
+# func 51: out_js_escaped_src(off, len) -> 0 or ERR_LIMIT_EXCEEDED
+Func 51
 local %off = 0
 local %len = 1
 local %i = 2
 local %chunk = 3
 local %step = 4
+local %adv = 5
 %i = 0
 Block
 Loop proof=2
@@ -5302,6 +5413,7 @@ Loop proof=2
     $f49_so = Add %off %i
     $f49_bu = RegionLoad u8x1 0 $f49_so
     $f49_b = Cast $f49_bu
+    %adv = 0
     $f49_is_bs = CmpEq $f49_b CH_BSLASH
     If $f49_is_bs
       $f49_r = Call 13(K_E_BS.off, K_E_BS.len)
@@ -5358,10 +5470,50 @@ Loop proof=2
                     Return $f49_r_7
                   End
                 Else
-                  $f49_r_8 = Call 12($f49_b)
-                  $f49_rb_8 = CmpLt $f49_r_8 0
-                  If $f49_rb_8
-                    Return $f49_r_8
+                  # U+2028 (E2 80 A8) / U+2029 (E2 80 A9) are line terminators in JS source: emit \u2028 / \u2029
+                  %adv = 0
+                  $f49_is_e2 = CmpEq $f49_b B_E2
+                  If $f49_is_e2
+                    $f49_i2 = Add %i 2
+                    $f49_has2 = CmpLt $f49_i2 %len
+                    If $f49_has2
+                      $f49_p1 = Add $f49_so 1
+                      $f49_p2 = Add $f49_so 2
+                      $f49_u1 = RegionLoad u8x1 0 $f49_p1
+                      $f49_u2 = RegionLoad u8x1 0 $f49_p2
+                      $f49_c1 = Cast $f49_u1
+                      $f49_c2 = Cast $f49_u2
+                      $f49_is80 = CmpEq $f49_c1 B_80
+                      If $f49_is80
+                        $f49_is_a8 = CmpEq $f49_c2 B_A8
+                        If $f49_is_a8
+                          $f49_r_ls = Call 13(K_E_JS_LS.off, K_E_JS_LS.len)
+                          $f49_rb_ls = CmpLt $f49_r_ls 0
+                          If $f49_rb_ls
+                            Return $f49_r_ls
+                          End
+                          %adv = 2
+                        Else
+                          $f49_is_a9 = CmpEq $f49_c2 B_A9
+                          If $f49_is_a9
+                            $f49_r_ps = Call 13(K_E_JS_PS.off, K_E_JS_PS.len)
+                            $f49_rb_ps = CmpLt $f49_r_ps 0
+                            If $f49_rb_ps
+                              Return $f49_r_ps
+                            End
+                            %adv = 2
+                          End
+                        End
+                      End
+                    End
+                  End
+                  $f49_plain = CmpEq %adv 0
+                  If $f49_plain
+                    $f49_r_8 = Call 12($f49_b)
+                    $f49_rb_8 = CmpLt $f49_r_8 0
+                    If $f49_rb_8
+                      Return $f49_r_8
+                    End
                   End
                 End
               End
@@ -5372,6 +5524,8 @@ Loop proof=2
     End
     %i = Add %i 1
     %step = Add %step 1
+    %i = Add %i %adv
+    %step = Add %step %adv
     Br 0
   End
   End
@@ -5381,13 +5535,13 @@ End
 $f49_ok = ConstI64 0
 End $f49_ok
 
-# func 50: openapi::init() -> 0 (idempotent)
+# func 52: openapi::init() -> 0 (idempotent)
 Func openapi::init
 _ = Call 6()
 $f50_ok = ConstI64 0
 End $f50_ok
 
-# func 51: openapi::begin_spec() -> 0
+# func 53: openapi::begin_spec() -> 0
 Func openapi::begin_spec
 _ = Call 6()
 RegionStore 3 META_OUT_LEN 0
@@ -5418,7 +5572,7 @@ RegionStore 3 META_CUR_SCHEMA_IDX 0
 $f51_ok = ConstI64 0
 End $f51_ok
 
-# func 52: openapi::scan_source(src_off, src_len) -> 0 or <0
+# func 54: openapi::scan_source(src_off, src_len) -> 0 or <0
 Func openapi::scan_source
 local %src_off = 0
 local %src_len = 1
@@ -5526,7 +5680,13 @@ Loop proof=2
       End
     End
 
-    $f52_rc = Call 43(%line_start, %line_end, %line_no)
+    $f52_line_len = Sub %line_end %line_start
+    $f52_line_big = CmpGt $f52_line_len OPENAPI_MAX_LINE
+    If $f52_line_big
+      $f52_fe_big = Call 7(ERR_LIMIT_EXCEEDED, %line_no)
+      Return $f52_fe_big
+    End
+    $f52_rc = Call 45(%line_start, %line_end, %line_no)
     $f52_rbad = CmpLt $f52_rc 0
     If $f52_rbad
       $f52_fe3 = Call 7($f52_rc, %line_no)
@@ -5555,7 +5715,7 @@ RegionStore 3 META_LAST_ERROR_LINE 0
 $f52_ok = ConstI64 0
 End $f52_ok
 
-# func 53: openapi::finish_json() -> out_len (>=0) or <0
+# func 55: openapi::finish_json() -> out_len (>=0) or <0
 Func openapi::finish_json
 local %i = 0
 local %j = 1
@@ -5640,7 +5800,8 @@ Loop proof=3
     $f53_found = Call 21($f53_ro, $f53_rl)
     $f53_miss = CmpLt $f53_found 0
     If $f53_miss
-      $f53_fe2 = Call 7(ERR_UNKNOWN_REF, 0)
+      $f53_ln2 = Call 38(TBL_FLINES_BASE, %i)
+      $f53_fe2 = Call 7(ERR_UNKNOWN_REF, $f53_ln2)
       Return $f53_fe2
     End
   End
@@ -5672,7 +5833,9 @@ Loop proof=2
     $f53_found2 = Call 21($f53_ro2, $f53_rl2)
     $f53_miss2 = CmpLt $f53_found2 0
     If $f53_miss2
-      $f53_fe3 = Call 7(ERR_UNKNOWN_REF, 0)
+      $f53_o15 = Add $f53_ob 15
+      $f53_ln3 = RegionLoad 3 $f53_o15
+      $f53_fe3 = Call 7(ERR_UNKNOWN_REF, $f53_ln3)
       Return $f53_fe3
     End
   End
@@ -5704,7 +5867,8 @@ Loop proof=3
     $f53_found3 = Call 21($f53_ro3, $f53_rl3)
     $f53_miss3 = CmpLt $f53_found3 0
     If $f53_miss3
-      $f53_fe4 = Call 7(ERR_UNKNOWN_REF, 0)
+      $f53_ln4 = Call 38(TBL_RLINES_BASE, %i)
+      $f53_fe4 = Call 7(ERR_UNKNOWN_REF, $f53_ln4)
       Return $f53_fe4
     End
   End
@@ -5730,7 +5894,8 @@ Loop proof=2
   $f53_found4 = Call 22($f53_so, $f53_sl)
   $f53_miss4 = CmpLt $f53_found4 0
   If $f53_miss4
-    $f53_fe5 = Call 7(ERR_UNKNOWN_REF, 0)
+    $f53_ln5 = Call 38(TBL_SLINES_BASE, %i)
+    $f53_fe5 = Call 7(ERR_UNKNOWN_REF, $f53_ln5)
     Return $f53_fe5
   End
   %i = Add %i 1
@@ -6031,7 +6196,7 @@ Loop proof=2
               Return $f53_fe_24
             End
           End
-          $f53_wop = Call 45(%j)
+          $f53_wop = Call 47(%j)
           $f53_wopb = CmpLt $f53_wop 0
           If $f53_wopb
             RegionStore 3 META_OUT_LEN 0
@@ -6070,7 +6235,7 @@ If $f53_wp_endb
 End
 
 # Optional "components":{...}
-$f53_wcomp = Call 46()
+$f53_wcomp = Call 48()
 $f53_wcompb = CmpLt $f53_wcomp 0
 If $f53_wcompb
   RegionStore 3 META_OUT_LEN 0
@@ -6090,7 +6255,7 @@ End
 $f53_final_len = RegionLoad 3 META_OUT_LEN
 End $f53_final_len
 
-# func 54: openapi::out_len() -> i64 (0 safely before init)
+# func 56: openapi::out_len() -> i64 (0 safely before init)
 Func openapi::out_len
 $f54_mlen = RegionLen 3
 $f54_lt = CmpLt $f54_mlen META_HEADER_MIN
@@ -6100,7 +6265,7 @@ End
 $f54_v = RegionLoad 3 META_OUT_LEN
 End $f54_v
 
-# func 55: openapi::last_error() -> i64 (0 safely before init)
+# func 57: openapi::last_error() -> i64 (0 safely before init)
 Func openapi::last_error
 $f55_mlen = RegionLen 3
 $f55_lt = CmpLt $f55_mlen META_HEADER_MIN
@@ -6110,7 +6275,7 @@ End
 $f55_v = RegionLoad 3 META_LAST_ERROR
 End $f55_v
 
-# func 56: openapi::last_error_line() -> i64 (0 safely before init)
+# func 58: openapi::last_error_line() -> i64 (0 safely before init)
 Func openapi::last_error_line
 $f56_mlen = RegionLen 3
 $f56_lt = CmpLt $f56_mlen META_HEADER_MIN
@@ -6120,7 +6285,7 @@ End
 $f56_v = RegionLoad 3 META_LAST_ERROR_LINE
 End $f56_v
 
-# func 57: openapi::op_count() -> i64 (0 safely before init)
+# func 59: openapi::op_count() -> i64 (0 safely before init)
 Func openapi::op_count
 $f57_mlen = RegionLen 3
 $f57_lt = CmpLt $f57_mlen META_HEADER_MIN
@@ -6130,7 +6295,7 @@ End
 $f57_v = RegionLoad 3 META_OP_COUNT
 End $f57_v
 
-# func 58: openapi::schema_count() -> i64 (0 safely before init)
+# func 60: openapi::schema_count() -> i64 (0 safely before init)
 Func openapi::schema_count
 $f58_mlen = RegionLen 3
 $f58_lt = CmpLt $f58_mlen META_HEADER_MIN
@@ -6140,7 +6305,7 @@ End
 $f58_v = RegionLoad 3 META_SCHEMA_COUNT
 End $f58_v
 
-# func 59: openapi::set_docs_mode(mode) -> 0 or ERR_INVALID_MODE
+# func 61: openapi::set_docs_mode(mode) -> 0 or ERR_INVALID_MODE
 # mode=0: Scalar, mode=1: Swagger UI
 Func openapi::set_docs_mode
 local %mode = 0
@@ -6159,7 +6324,7 @@ RegionStore 3 META_LAST_ERROR_LINE 0
 $f59_ok = ConstI64 0
 End $f59_ok
 
-# func 60: openapi::render_docs_html(spec_url_off, spec_url_len, title_off, title_len) -> html_len (>=0) or <0
+# func 62: openapi::render_docs_html(spec_url_off, spec_url_len, title_off, title_len) -> html_len (>=0) or <0
 Func openapi::render_docs_html
 local %url_off = 0
 local %url_len = 1
@@ -6215,7 +6380,7 @@ If $f60_mbad
   Return $f60_fe5
 End
 
-$f60_uok = Call 47(%url_off, %url_len)
+$f60_uok = Call 49(%url_off, %url_len)
 $f60_ubad = CmpLt $f60_uok 0
 If $f60_ubad
   $f60_fe6 = Call 7(ERR_UNSAFE_URL, 0)
@@ -6240,7 +6405,7 @@ If $f60_no_t
     Return $f60_fe_3
   End
 Else
-  $f60_wt_2 = Call 48(%title_off, %title_len)
+  $f60_wt_2 = Call 50(%title_off, %title_len)
   $f60_wtb_2 = CmpLt $f60_wt_2 0
   If $f60_wtb_2
     RegionStore 3 META_OUT_LEN 0
@@ -6257,7 +6422,7 @@ If $f60_m0
     $f60_fe_5 = Call 7($f60_ws1, 0)
     Return $f60_fe_5
   End
-  $f60_ws2 = Call 48(%url_off, %url_len)
+  $f60_ws2 = Call 50(%url_off, %url_len)
   $f60_ws2b = CmpLt $f60_ws2 0
   If $f60_ws2b
     RegionStore 3 META_OUT_LEN 0
@@ -6279,7 +6444,7 @@ Else
     $f60_fe_8 = Call 7($f60_wg1, 0)
     Return $f60_fe_8
   End
-  $f60_wg2 = Call 49(%url_off, %url_len)
+  $f60_wg2 = Call 51(%url_off, %url_len)
   $f60_wg2b = CmpLt $f60_wg2 0
   If $f60_wg2b
     RegionStore 3 META_OUT_LEN 0

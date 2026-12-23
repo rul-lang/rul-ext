@@ -46,12 +46,13 @@ import func openapi::schema_count 8
 import func openapi::set_docs_mode 9
 import func openapi::render_docs_html 10
 
-export func openapi_test::main 22
+export func openapi_test::main 28
 
 # Fixed loop bounds (<= 1_000_000)
 proof 1 rule=loop_bound target=0 lo=0 hi=128 witness=0
 proof 2 rule=loop_bound target=0 lo=0 hi=4096 witness=0
 proof 3 rule=loop_bound target=0 lo=0 hi=65536 witness=0
+proof 4 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
 
 data seg 0 {
   F_FILE1 = hex "2320506c61696e20746f7020636f6d6d656e740a2320406f70656e6170692e696e666f206465736372697074696f6e3d22436f7265205c224150495c22205c5c20763122207469746c653d2253686f7020415049222076657273696f6e3d22312e302e30220a2320406f70656e6170692e7365727665722075726c3d2268747470733a2f2f6170692e6578616d706c652e636f6d22206465736372697074696f6e3d2250726f64220a2320406f70656e6170692e7365727665722075726c3d22687474703a2f2f6c6f63616c686f73743a38303830220a2320406f70656e6170692e7365637572697479536368656d65206e616d653d226170694b6579417574682220747970653d226170694b65792220696e3d2268656164657222206865616465723d22582d4150492d4b657922206465736372697074696f6e3d224b65792061757468220a2320406f70656e6170692e7365637572697479536368656d65206e616d653d22626561726572417574682220747970653d22687474702220736368656d653d226265617265722220626561726572466f726d61743d224a5754220a2320406f70656e6170692e736368656d612041646472657373207b20636974793a20737472696e67202243697479206e616d65222c207a69703a20737472696e673f207d0a2320406f70656e6170692e736368656d6120456d707479207b7d0a2320406f70656e6170692e736368656d612055736572207b0a2320202069643a2075756964202255736572204944222c0a232020206167653a20696e74656765722c0a2320202073636f72653a206e756d6265723f2c0a232020206163746976653a20626f6f6c65616e2c0a23202020626f726e3a20646174652c0a23202020637265617465645f61743a20646174652d74696d652c0a2320202062616c616e63653a20646563696d616c2c0a232020206d6574613a206f626a6563743f2c0a23202020746167733a2061727261793c737472696e673e3f2c0a2320202061646472733a2061727261793c416464726573733e2c0a232020207072696d6172795f616464723a20416464726573733f2022486f6d65222c0a23207d0a2320406f70656e6170692e736368656d612043726561746555736572207b20656d61696c3a20737472696e672022456d61696c22207d0a2320406f70656e6170692e736368656d61204572726f7252657370207b206d6573736167653a20737472696e67207d0a2320406f70656e61706920674574202f75736572732f3a69640a2320706c61696e20636f6d6d656e7420696e73696465206f700a23204073756d6d61727920476574206120757365720a2320406465736372697074696f6e202246657463682075736572206279205c2249445c22220a2320406f7065726174696f6e496420676574557365720a2320407461672075736572730a23204074616720227631220a232040736563757269747920626561726572417574680a232040706172616d207061746820696420757569643f2022557365722055554944220a232040706172616d20717565727920766572626f736520626f6f6c65616e3f2022566572626f7365206f7574707574220a232040706172616d2068656164657220582d5265712d496420737472696e67202252657175657374207472616365220a232040726573706f6e7365203230302055736572202253756363657373220a232040726573706f6e736520343034204572726f725265737020224e6f7420666f756e64220a232040726573706f6e73652064656661756c74204572726f7252657370202246616c6c6261636b220a46756e632064756d6d790a"
@@ -122,7 +123,7 @@ data seg 0 {
   U_HTTPS_UP = hex "48545450533a2f2f4150492e4558414d504c452e434f4d2f6f70656e6170692e6a736f6e"
   U_XSS_SCALAR = hex "2f6f70656e6170692e6a736f6e3f613d223e3c7363726970743e26783d273127"
   T_XSS = hex "3c7363726970743e616c65727428227826273122293c2f7363726970743e"
-  U_XSS_SWAG = hex "68747470733a2f2f6170692e6578616d706c652e636f6d2f737065632e6a736f6e3f783d223c2f7363726970743e27265c"
+  U_XSS_SWAG = hex "68747470733a2f2f6170692e6578616d706c652e636f6d2f737065632e6a736f6e3f783d223c2f7363726970743e2726"
   U_BAD_JS = hex "6a6176617363726970743a616c657274283129"
   U_BAD_JS_UP = hex "4a6176615363726970743a616c657274283129"
   U_BAD_DATA = hex "646174613a746578742f68746d6c2c3c7363726970743e"
@@ -137,8 +138,64 @@ data seg 0 {
   H_XSS_URL_ESC = hex "646174612d75726c3d222f6f70656e6170692e6a736f6e3f613d2671756f743b2667743b266c743b7363726970742667743b26616d703b783d262333393b31262333393b22"
   H_XSS_RAW_SCRIPT = hex "3c7363726970743e616c657274"
   H_XSS_RAW_BREAK = hex "223e3c7363726970743e"
-  H_SWAG_URL_ESC = hex "75726c3a2268747470733a5c2f5c2f6170692e6578616d706c652e636f6d5c2f737065632e6a736f6e3f783d5c225c75303033635c2f7363726970745c75303033655c75303032375c75303032365c5c22"
+  H_SWAG_URL_ESC = hex "75726c3a2268747470733a5c2f5c2f6170692e6578616d706c652e636f6d5c2f737065632e6a736f6e3f783d5c225c75303033635c2f7363726970745c75303033655c75303032375c753030323622"
   H_SWAG_RAW_CLOSE = hex "783d223c2f7363726970743e"
+  B1 = hex "2320406f70656e6170692020202f780a"
+  B2 = hex "2320406f70656e61706920474554202f0a"
+  B3 = hex "2320406f70656e61706920474554202f7b7d0a"
+  B4 = hex "2320406f70656e61706920474554202f3a0a"
+  B5 = hex "2320400a"
+  B6 = hex "2320406f70656e6170692e0a"
+  B7 = hex "2320406f70656e6170692e696e666f203d2278220a"
+  B8 = hex "2320406f70656e6170692e696e666f207469746c653d22220a"
+  B9 = hex "2320406f70656e6170692e696e666f207469746c653d0a"
+  B10 = hex "2320406f70656e6170692e7365727665722075726c3d22220a"
+  B11 = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d222220747970653d22687474702220736368656d653d22626561726572220a"
+  B12 = hex "2320406f70656e6170692e7365637572697479536368656d65203d2278220a"
+  B13 = hex "2320406f70656e6170692e736368656d6120207b20613a20737472696e67207d0a"
+  B14 = hex "2320406f70656e6170692e736368656d612053207b203a20737472696e67207d0a"
+  B15 = hex "2320406f70656e6170692e736368656d612053207b20613a20207d0a"
+  B16 = hex "2320406f70656e6170692e736368656d612053207b20613a2061727261793c3e7d0a"
+  B17 = hex "2320406f70656e6170692e736368656d612053207b20613a20737472696e67202222207d0a"
+  B18 = hex "2320406f70656e61706920474554202f780a23204073756d6d617279200a"
+  B19 = hex "2320406f70656e61706920474554202f780a2320406465736372697074696f6e200a"
+  B20 = hex "2320406f70656e61706920474554202f780a2320406f7065726174696f6e4964200a"
+  B21 = hex "2320406f70656e61706920474554202f780a232040746167200a"
+  B22 = hex "2320406f70656e61706920474554202f780a2320407365637572697479200a"
+  B23 = hex "2320406f70656e61706920474554202f780a232040706172616d2071756572792020737472696e670a"
+  B24 = hex "2320406f70656e61706920474554202f780a232040706172616d2020207120737472696e670a"
+  B25 = hex "2320406f70656e61706920474554202f780a232040706172616d2071756572792071200a"
+  B26 = hex "2320406f70656e61706920474554202f780a232040706172616d207175657279207120737472696e672022220a"
+  B27 = hex "2320406f70656e61706920474554202f780a23204072657175657374200a"
+  B28 = hex "2320406f70656e61706920474554202f780a232040726573706f6e736520206e6f6e65202264220a"
+  B29 = hex "2320406f70656e61706920474554202f780a232040726573706f6e736520323030200a"
+  B30 = hex "2320406f70656e61706920474554202f780a232040726573706f6e736520323030206e6f6e652022220a"
+  B31 = hex "23200a"
+  B32 = hex "2020202020202320406f70656e61706920474554202f780a"
+  F_NL_PRE = hex "23206f6b0a"
+  U_BAD_BSLASH1 = hex "2f5c6576696c2e6578616d706c652f78"
+  U_BAD_BSLASH2 = hex "68747470733a2f2f6170692e6578616d706c652e636f6d2f615c62"
+  U_JS_LS = hex "2f61e280a862"
+  U_JS_PS = hex "2f61e280a962"
+  H_ESC_LS = hex "615c753230323862"
+  H_ESC_PS = hex "615c753230323962"
+  H_RAW_LS = hex "e280a8"
+  H_RAW_PS = hex "e280a9"
+  H_SCALAR_TAG = hex "3c736372697074207372633d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f407363616c61722f6170692d7265666572656e636540312e38392e302f646973742f62726f777365722f7374616e64616c6f6e652e6a732220696e746567726974793d227368613338342d786532542f7657706e41382f47794876364539342f7141462f416a776a39557a564932513566526f6e30766f467a753552524949632b332b5844734670357a42222063726f73736f726967696e3d22616e6f6e796d6f7573223e3c2f7363726970743e"
+  H_SWAG_CSS_TAG = hex "3c6c696e6b2072656c3d227374796c6573686565742220687265663d2268747470733a2f2f63646e2e6a7364656c6976722e6e65742f6e706d2f737761676765722d75692d6469737440352e33362e302f737761676765722d75692e6373732220696e746567726974793d227368613338342d7a2f417453614f48476e354d4a3561754148585579706f6879776c49574c425a6f316a65476d686470564962436e466878414839326377645634316f79494e63222063726f73736f726967696e3d22616e6f6e796d6f7573223e"
+  H_SWAG_JS_TAG = hex "3c6469762069643d22737761676765722d7569223e3c2f6469763e"
+  H_INTEGRITY = hex "696e746567726974793d227368613338342d"
+  H_CROSSORIGIN = hex "63726f73736f726967696e3d22616e6f6e796d6f757322"
+  H_LATEST = hex "406c6174657374"
+  H_SCALAR_PIN = hex "407363616c61722f6170692d7265666572656e636540312e38392e302f"
+  H_SWAG_PIN = hex "737761676765722d75692d6469737440352e33362e302f"
+  F_REF_RESP_OVR = hex "2320406f70656e6170692e736368656d612041207b20783a20737472696e67207d0a2320406f70656e61706920474554202f780a232040726573706f6e736520323030204120226f6b220a232040726573706f6e736520323030204d697373696e672022616761696e220a"
+  F_REF_RESP_ML = hex "2320406f70656e6170692e736368656d612041207b20783a20737472696e67207d0a2320406f70656e61706920474554202f780a232040726573706f6e736520323030204120226f6b220a232040726573706f6e736520343034204d697373696e6720226e66220a"
+  F_REF_FIELD_5 = hex "2320406f70656e6170692e736368656d61205331207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205332207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205333207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205334207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205335207b20613a204d697373696e67207d0a"
+  F_REF_FIELD_6 = hex "2320406f70656e6170692e736368656d61205331207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205332207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205333207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205334207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205335207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205336207b20613a204d697373696e67207d0a"
+  F_REF_FIELD_7 = hex "2320406f70656e6170692e736368656d61205331207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205332207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205333207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205334207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205335207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205336207b20613a20737472696e67207d0a2320406f70656e6170692e736368656d61205337207b20613a204d697373696e67207d0a"
+  F_REF_SEC_ML = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d22687474702220736368656d653d22626561726572220a2320406f70656e61706920474554202f780a232040736563757269747920610a23204073656375726974792067686f73740a"
+  F_REF_REQ_OP2 = hex "2320406f70656e6170692e736368656d612041207b20783a20737472696e67207d0a2320406f70656e61706920474554202f610a2320406f70656e61706920504f5354202f620a23204072657175657374204d697373696e670a"
 }
 
 proof auto rule=region_decl target=0 lo=0 hi=OPENAPI_MAX_SRC witness=u8:plain
@@ -162,14 +219,20 @@ proof auto rule=func_sig target=11 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=12 lo=3 hi=i64,i64,i64 witness=i64
 proof auto rule=func_sig target=13 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=14 lo=4 hi=i64,i64,i64,i64 witness=i64
-proof auto rule=func_sig target=15 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=15 lo=4 hi=i64,i64,i64,i64 witness=i64
 proof auto rule=func_sig target=16 lo=3 hi=i64,i64,i64 witness=i64
 proof auto rule=func_sig target=17 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=18 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=19 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=20 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=21 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=22 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=22 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=23 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=24 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=25 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=26 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=27 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=28 lo=0 hi=0 witness=i64
 
 proof auto rule=func_region_effect func=11 slot=none pre=owned post=owned
 func_region_effect func=0 slots=0..=3 pre=owned post=owned
@@ -194,7 +257,13 @@ func_region_effect func=18 slots=0..=3 pre=owned post=owned
 func_region_effect func=19 slots=0..=3 pre=owned post=owned
 func_region_effect func=20 slots=0..=3 pre=owned post=owned
 func_region_effect func=21 slots=0..=3 pre=owned post=owned
-func_region_effect func=22 slots=0..=3 pre=owned post=owned
+func_region_effect func=22 slots=0 pre=owned post=owned
+func_region_effect func=23 slots=0..=3 pre=owned post=owned
+func_region_effect func=24 slots=0..=3 pre=owned post=owned
+func_region_effect func=25 slots=0..=3 pre=owned post=owned
+func_region_effect func=26 slots=0..=3 pre=owned post=owned
+func_region_effect func=27 slots=0..=3 pre=owned post=owned
+func_region_effect func=28 slots=0..=3 pre=owned post=owned
 
 # func 11: assert_eq(got, want) -> 0 (traps on mismatch)
 Func 11
@@ -311,11 +380,12 @@ End
 $t14_ok = ConstI64 0
 End $t14_ok
 
-# func 15: expect_finish_err(seg_off, seg_len, want_err) -> 0
+# func 15: expect_finish_err(seg_off, seg_len, want_err, want_line) -> 0
 Func 15
 local %seg_off = 0
 local %seg_len = 1
 local %want_err = 2
+local %want_line = 3
 $t15_b = Call openapi::begin_spec()
 _ = Call 11($t15_b, 0)
 _ = Call 12(%seg_off, %seg_len, 0)
@@ -325,6 +395,11 @@ $t15_fi = Call openapi::finish_json()
 _ = Call 11($t15_fi, %want_err)
 $t15_le = Call openapi::last_error()
 _ = Call 11($t15_le, %want_err)
+$t15_chk_ln = CmpGt %want_line 0
+If $t15_chk_ln
+  $t15_ln = Call openapi::last_error_line()
+  _ = Call 11($t15_ln, %want_line)
+End
 $t15_ok = ConstI64 0
 End $t15_ok
 
@@ -630,11 +705,11 @@ _ = Call 14(F_ERR_DUP_SCHEMA.off, F_ERR_DUP_SCHEMA.len, ERR_DUP_SCHEMA, 2)
 _ = Call 14(F_ERR_DUP_FIELD.off, F_ERR_DUP_FIELD.len, ERR_DUP_SCHEMA, 1)
 
 # -8 UNKNOWN_REF (request, response, field, array<T>, security)
-_ = Call 15(F_ERR_REF_REQ.off, F_ERR_REF_REQ.len, ERR_UNKNOWN_REF)
-_ = Call 15(F_ERR_REF_RESP.off, F_ERR_REF_RESP.len, ERR_UNKNOWN_REF)
-_ = Call 15(F_ERR_REF_FIELD.off, F_ERR_REF_FIELD.len, ERR_UNKNOWN_REF)
-_ = Call 15(F_ERR_REF_ARR.off, F_ERR_REF_ARR.len, ERR_UNKNOWN_REF)
-_ = Call 15(F_ERR_REF_SEC.off, F_ERR_REF_SEC.len, ERR_UNKNOWN_REF)
+_ = Call 15(F_ERR_REF_REQ.off, F_ERR_REF_REQ.len, ERR_UNKNOWN_REF, 2)
+_ = Call 15(F_ERR_REF_RESP.off, F_ERR_REF_RESP.len, ERR_UNKNOWN_REF, 2)
+_ = Call 15(F_ERR_REF_FIELD.off, F_ERR_REF_FIELD.len, ERR_UNKNOWN_REF, 1)
+_ = Call 15(F_ERR_REF_ARR.off, F_ERR_REF_ARR.len, ERR_UNKNOWN_REF, 1)
+_ = Call 15(F_ERR_REF_SEC.off, F_ERR_REF_SEC.len, ERR_UNKNOWN_REF, 2)
 
 # -9 LIMIT_EXCEEDED (65th server exceeds MAX_SERVERS=64)
 $t21_b9 = Call openapi::begin_spec()
@@ -676,12 +751,278 @@ _ = Call 14(F_ERR_SS_DUP.off, F_ERR_SS_DUP.len, ERR_INVALID_SEC_SCHEME, 2)
 $t21_ok = ConstI64 0
 End $t21_ok
 
-# func 22: openapi_test::main() -> 0
+# func 22: fill_n(dst, n) -> 0 (writes n bytes 'a' into openapi.src at dst)
+Func 22
+local %dst = 0
+local %n = 1
+local %i = 2
+%i = 0
+Block
+Loop proof=4
+  $t22_m = CmpLt %i %n
+  $t22_d = MaskNot $t22_m
+  BrIf $t22_d 1
+  $t22_o = Add %dst %i
+  $t22_f = ConstI64 97
+  $t22_fu = Cast u8x1 $t22_f
+  RegionStore u8x1 0 $t22_o $t22_fu
+  %i = Add %i 1
+  Br 0
+End
+End
+$t22_ok = ConstI64 0
+End $t22_ok
+
+# func 23: big_case(blob_off, pre_len, suf_len, want) -> 0
+# blob = prefix (pre_len bytes) followed by suffix (suf_len bytes). For n in 4095, 4096, 4097
+# the source scanned is prefix + n bytes of 'a' + suffix. want < 0 and != -8: scan_source
+# must return that code; want == -8: scan ok, finish_json must return -8; want == 1: scan ok
+# and finish_json must return a positive length. A trap instead of a code fails the suite.
+Func 23
+local %blob_off = 0
+local %pre_len = 1
+local %suf_len = 2
+local %want = 3
+local %n = 4
+local %t = 5
+local %want_scan = 6
+%n = 4095
+%want_scan = 0
+$t23_neg = CmpLt %want 0
+$t23_eq8 = CmpEq %want -8
+$t23_n8 = MaskNot $t23_eq8
+$t23_scan_fail = MaskAnd $t23_neg $t23_n8
+If $t23_scan_fail
+  %want_scan = %want
+End
+Block
+Loop proof=1
+  $t23_m = CmpLt %n 4098
+  $t23_d = MaskNot $t23_m
+  BrIf $t23_d 1
+  $t23_b = Call openapi::begin_spec()
+  _ = Call 11($t23_b, 0)
+  _ = Call 12(%blob_off, %pre_len, 0)
+  _ = Call 22(%pre_len, %n)
+  %t = Add %pre_len %n
+  $t23_so = Add %blob_off %pre_len
+  _ = Call 12($t23_so, %suf_len, %t)
+  %t = Add %t %suf_len
+  $t23_rc = Call openapi::scan_source(0, %t)
+  _ = Call 11($t23_rc, %want_scan)
+  $t23_le = Call openapi::last_error()
+  _ = Call 11($t23_le, %want_scan)
+  $t23_ok_scan = CmpEq %want_scan 0
+  If $t23_ok_scan
+    $t23_fi = Call openapi::finish_json()
+    $t23_pos = CmpEq %want 1
+    If $t23_pos
+      $t23_gt = CmpGt $t23_fi 0
+      $t23_gti = Cast i64x1 $t23_gt
+      _ = Call 11($t23_gti, 1)
+    Else
+      _ = Call 11($t23_fi, %want)
+    End
+  End
+  %n = Add %n 1
+  Br 0
+End
+End
+$t23_ok = ConstI64 0
+End $t23_ok
+
+# func 24: test_token_boundaries() -> 0 (every field kind at 4095/4096/4097 bytes)
+Func 24
+# method
+_ = Call 23(B1.off, 11, 5, -3)
+# path
+_ = Call 23(B2.off, 16, 1, 1)
+# path_brace
+_ = Call 23(B3.off, 17, 2, 1)
+# path_colon
+_ = Call 23(B4.off, 17, 1, 1)
+# directive
+_ = Call 23(B5.off, 3, 1, -2)
+# dir_openapi_dot
+_ = Call 23(B6.off, 11, 1, -2)
+# info_attrkey
+_ = Call 23(B7.off, 16, 5, -2)
+# info_attrval
+_ = Call 23(B8.off, 23, 2, 1)
+# info_unq
+_ = Call 23(B9.off, 22, 1, -2)
+# server_url
+_ = Call 23(B10.off, 23, 2, 1)
+# scheme_name
+_ = Call 23(B11.off, 32, 30, 1)
+# scheme_attrkey
+_ = Call 23(B12.off, 26, 5, -13)
+# schema_name
+_ = Call 23(B13.off, 18, 15, 1)
+# field_name
+_ = Call 23(B14.off, 22, 11, 1)
+# field_type
+_ = Call 23(B15.off, 25, 3, -8)
+# field_arr
+_ = Call 23(B16.off, 31, 3, -8)
+# field_desc
+_ = Call 23(B17.off, 33, 4, 1)
+# summary
+_ = Call 23(B18.off, 29, 1, 1)
+# descr
+_ = Call 23(B19.off, 33, 1, 1)
+# opid
+_ = Call 23(B20.off, 33, 1, 1)
+# tag
+_ = Call 23(B21.off, 25, 1, 1)
+# security
+_ = Call 23(B22.off, 30, 1, -8)
+# param_name
+_ = Call 23(B23.off, 33, 8, 1)
+# param_loc
+_ = Call 23(B24.off, 27, 11, -2)
+# param_type
+_ = Call 23(B25.off, 35, 1, -5)
+# param_desc
+_ = Call 23(B26.off, 43, 2, 1)
+# request
+_ = Call 23(B27.off, 29, 1, -8)
+# resp_status
+_ = Call 23(B28.off, 30, 10, -12)
+# resp_ref
+_ = Call 23(B29.off, 34, 1, -8)
+# resp_desc
+_ = Call 23(B30.off, 40, 2, 1)
+# plain_comment
+_ = Call 23(B31.off, 2, 1, 1)
+# ws_lead
+_ = Call 23(B32.off, 6, 18, 1)
+$t24_ok = ConstI64 0
+End $t24_ok
+
+# func 25: test_line_cap() -> 0
+# A single line longer than 900000 bytes returns LIMIT_EXCEEDED (-9) with its line number.
+Func 25
+# openapi.src starts at 64 KiB; grow it so a 900001-byte line fits
+RegionGrow 0 900000
+$t26_b = Call openapi::begin_spec()
+_ = Call 11($t26_b, 0)
+_ = Call 22(0, 900000)
+$t26_s0 = Call openapi::scan_source(0, 900000)
+_ = Call 11($t26_s0, 0)
+_ = Call 22(0, 900001)
+$t26_s1 = Call openapi::scan_source(0, 900001)
+_ = Call 11($t26_s1, ERR_LIMIT_EXCEEDED)
+$t26_l1 = Call openapi::last_error_line()
+_ = Call 11($t26_l1, 1)
+_ = Call 12(F_NL_PRE.off, F_NL_PRE.len, 0)
+_ = Call 22(F_NL_PRE.len, 900001)
+$t26_tot = Add F_NL_PRE.len 900001
+$t26_s2 = Call openapi::scan_source(0, $t26_tot)
+_ = Call 11($t26_s2, ERR_LIMIT_EXCEEDED)
+$t26_l2 = Call openapi::last_error_line()
+_ = Call 11($t26_l2, 2)
+$t26_le = Call openapi::last_error()
+_ = Call 11($t26_le, ERR_LIMIT_EXCEEDED)
+$t26_ok = ConstI64 0
+End $t26_ok
+
+# func 26: test_html_hardening() -> 0 (backslash URLs, pinned CDN + SRI, U+2028/U+2029)
+Func 26
+# N1: a backslash anywhere in the spec URL is rejected in both modes
+$t27_m0 = Call openapi::set_docs_mode(0)
+_ = Call 11($t27_m0, 0)
+_ = Call 16(U_BAD_BSLASH1.off, U_BAD_BSLASH1.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_BSLASH2.off, U_BAD_BSLASH2.len, ERR_UNSAFE_URL)
+$t27_m1 = Call openapi::set_docs_mode(1)
+_ = Call 11($t27_m1, 0)
+_ = Call 16(U_BAD_BSLASH1.off, U_BAD_BSLASH1.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_BSLASH2.off, U_BAD_BSLASH2.len, ERR_UNSAFE_URL)
+
+# N2: Scalar pinned version, SRI and crossorigin
+$t27_m2 = Call openapi::set_docs_mode(0)
+_ = Call 11($t27_m2, 0)
+_ = Call 12(U_SLASH.off, U_SLASH.len, 16)
+$t27_h0 = Call openapi::render_docs_html(16, U_SLASH.len, 0, 0)
+$t27_h0p = CmpGt $t27_h0 100
+$t27_h0i = Cast i64x1 $t27_h0p
+_ = Call 11($t27_h0i, 1)
+$t27_a1 = Call 13(H_SCALAR_TAG.off, H_SCALAR_TAG.len)
+_ = Call 11($t27_a1, 1)
+$t27_a2 = Call 13(H_SCALAR_PIN.off, H_SCALAR_PIN.len)
+_ = Call 11($t27_a2, 1)
+$t27_a3 = Call 13(H_INTEGRITY.off, H_INTEGRITY.len)
+_ = Call 11($t27_a3, 1)
+$t27_a4 = Call 13(H_CROSSORIGIN.off, H_CROSSORIGIN.len)
+_ = Call 11($t27_a4, 1)
+$t27_a5 = Call 13(H_LATEST.off, H_LATEST.len)
+_ = Call 11($t27_a5, 0)
+
+# N2: Swagger UI pinned version, SRI and crossorigin on both the stylesheet and the bundle
+$t27_m3 = Call openapi::set_docs_mode(1)
+_ = Call 11($t27_m3, 0)
+$t27_h1 = Call openapi::render_docs_html(16, U_SLASH.len, 0, 0)
+$t27_h1p = CmpGt $t27_h1 100
+$t27_h1i = Cast i64x1 $t27_h1p
+_ = Call 11($t27_h1i, 1)
+$t27_b1 = Call 13(H_SWAG_CSS_TAG.off, H_SWAG_CSS_TAG.len)
+_ = Call 11($t27_b1, 1)
+$t27_b2 = Call 13(H_SWAG_JS_TAG.off, H_SWAG_JS_TAG.len)
+_ = Call 11($t27_b2, 1)
+$t27_b3 = Call 13(H_SWAG_PIN.off, H_SWAG_PIN.len)
+_ = Call 11($t27_b3, 2)
+$t27_b4 = Call 13(H_INTEGRITY.off, H_INTEGRITY.len)
+_ = Call 11($t27_b4, 2)
+$t27_b5 = Call 13(H_CROSSORIGIN.off, H_CROSSORIGIN.len)
+_ = Call 11($t27_b5, 2)
+$t27_b6 = Call 13(H_LATEST.off, H_LATEST.len)
+_ = Call 11($t27_b6, 0)
+
+# N6: U+2028 / U+2029 are escaped inside the Swagger UI JS string
+_ = Call 12(U_JS_LS.off, U_JS_LS.len, 16)
+$t27_l1 = Call openapi::render_docs_html(16, U_JS_LS.len, 0, 0)
+$t27_l1p = CmpGt $t27_l1 100
+$t27_l1i = Cast i64x1 $t27_l1p
+_ = Call 11($t27_l1i, 1)
+$t27_l2 = Call 13(H_ESC_LS.off, H_ESC_LS.len)
+_ = Call 11($t27_l2, 1)
+$t27_l3 = Call 13(H_RAW_LS.off, H_RAW_LS.len)
+_ = Call 11($t27_l3, 0)
+_ = Call 12(U_JS_PS.off, U_JS_PS.len, 16)
+$t27_p1 = Call openapi::render_docs_html(16, U_JS_PS.len, 0, 0)
+$t27_p1p = CmpGt $t27_p1 100
+$t27_p1i = Cast i64x1 $t27_p1p
+_ = Call 11($t27_p1i, 1)
+$t27_p2 = Call 13(H_ESC_PS.off, H_ESC_PS.len)
+_ = Call 11($t27_p2, 1)
+$t27_p3 = Call 13(H_RAW_PS.off, H_RAW_PS.len)
+_ = Call 11($t27_p3, 0)
+
+$t27_ok = ConstI64 0
+End $t27_ok
+
+# func 27: test_unknown_ref_lines() -> 0 (UNKNOWN_REF carries the 1-based source line)
+Func 27
+_ = Call 15(F_REF_RESP_OVR.off, F_REF_RESP_OVR.len, ERR_UNKNOWN_REF, 4)
+_ = Call 15(F_REF_RESP_ML.off, F_REF_RESP_ML.len, ERR_UNKNOWN_REF, 4)
+_ = Call 15(F_REF_FIELD_5.off, F_REF_FIELD_5.len, ERR_UNKNOWN_REF, 5)
+_ = Call 15(F_REF_FIELD_6.off, F_REF_FIELD_6.len, ERR_UNKNOWN_REF, 6)
+_ = Call 15(F_REF_FIELD_7.off, F_REF_FIELD_7.len, ERR_UNKNOWN_REF, 7)
+_ = Call 15(F_REF_SEC_ML.off, F_REF_SEC_ML.len, ERR_UNKNOWN_REF, 4)
+_ = Call 15(F_REF_REQ_OP2.off, F_REF_REQ_OP2.len, ERR_UNKNOWN_REF, 4)
+$t28_ok = ConstI64 0
+End $t28_ok
+
+# func 28: openapi_test::main() -> 0
 Func openapi_test::main
 _ = Call 17()
 _ = Call 18()
 _ = Call 19()
 _ = Call 20()
 _ = Call 21()
-$t22_ok = ConstI64 0
-End $t22_ok
+_ = Call 24()
+_ = Call 25()
+_ = Call 26()
+_ = Call 27()
+$t29_ok = ConstI64 0
+End $t29_ok
