@@ -12,7 +12,7 @@
 #
 # Capabilities: `cap 0x138` = CAP_DIVERGE (0x08) | CAP_FS_READ (0x10) | CAP_FS_WRITE (0x20) | CAP_STDIO (0x100).
 #
-# Regions (7 linked regions in total, `<= 8`):
+# Regions (6 linked regions in total, `<= 8`):
 #   - openapi.src  (slot 0, imported, u8:plain,  0..1048576): source text handed to `openapi::scan_source`
 #   - openapi.out  (slot 1, imported, u8:plain,  0..1048576): JSON / HTML output produced by `openapi.rul`
 #   - openapi.pool (slot 2, imported, u8:plain,  0..524288):  interner pool owned by `openapi.rul`
@@ -91,6 +91,8 @@ const O_WRITE_CREATE_TRUNC = 577
 const FILE_MODE = 420
 const S_IFMT = 61440
 const S_IFDIR = 16384
+const S_IFREG = 32768
+const O_RDONLY_NONBLOCK = 2048
 
 # Imported openapi.rul regions (slots 0..=3) and local regions (slots 4..=5)
 import region openapi.src 0
@@ -108,7 +110,7 @@ import func openapi::last_error_line 5
 import func openapi::set_docs_mode 6
 import func openapi::render_docs_html 7
 
-export func rul_openapi_cli::main 26
+export func rul_openapi_cli::main 27
 
 proof 1 rule=region_decl target=0 lo=0 hi=SRC_MAX_BYTES witness=u8:plain
 proof 2 rule=region_decl target=1 lo=0 hi=OUT_MAX_BYTES witness=u8:plain
@@ -145,7 +147,8 @@ proof 29 rule=func_sig target=22 lo=3 hi=i64,i64,i64 witness=i64
 proof 30 rule=func_sig target=23 lo=2 hi=i64,i64 witness=i64
 proof 31 rule=func_sig target=24 lo=2 hi=i64,i64 witness=i64
 proof 32 rule=func_sig target=25 lo=0 hi=0 witness=i64
-proof 33 rule=func_sig target=26 lo=0 hi=0 witness=i64
+proof 33 rule=func_sig target=26 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof 34 rule=func_sig target=27 lo=0 hi=0 witness=i64
 
 func_region_effect func=0 slots=0..=3 pre=owned post=owned
 func_region_effect func=1 slots=0..=3 pre=owned post=owned
@@ -173,7 +176,8 @@ func_region_effect func=22 slots=1,4..=5 pre=owned post=owned
 func_region_effect func=23 slots=4 pre=owned post=owned
 func_region_effect func=24 slots=3..=5 pre=owned post=owned
 func_region_effect func=25 slots=0..=5 pre=owned post=owned
-func_region_effect func=26 slots=0..=5 pre=owned post=owned
+func_region_effect func=26 slots=4 pre=owned post=owned
+func_region_effect func=27 slots=0..=5 pre=owned post=owned
 
 data seg 0 {
   K_PFX = "rul-openapi: "
@@ -183,7 +187,7 @@ data seg 0 {
   K_NL = "\n"
   K_OPEN_PAREN = " ("
   K_CLOSE_PAREN = ")"
-  K_USAGE = "rul-openapi: generate an OpenAPI 3.1.0 document from Rul sources\n\nUsage:\n  rul-openapi [flags] <file.rul>...\n\nFlags:\n  --title <text>              override info.title (also the docs page <title>)\n  --version <text>            override info.version\n  --server <url>              add a server URL (repeatable, up to 32)\n  --out <openapi.json>        write the JSON document to a file (default: stdout)\n  --docs-out <docs.html>      also write a self-contained HTML docs page\n  --docs-mode scalar|swagger  docs page flavour (default: scalar)\n  --spec-url <url>            URL the docs page loads the spec from (default: /openapi.json)\n  -h, --help                  print this help and exit\n\nInputs are Compact .rul files carrying '# @openapi.*' annotations (each up to 1048576 bytes).\nExit codes: 0 ok, 1 input/scan/IO failure, 2 usage error.\n"
+  K_USAGE = "rul-openapi: generate an OpenAPI 3.1.0 document from Rul sources\n\nUsage:\n  rul-openapi [flags] <file.rul>...\n\nFlags:\n  --title <text>              override info.title (also the docs page <title>)\n  --version <text>            override info.version\n  --server <url>              add a server URL (repeatable, up to 32)\n  --out <openapi.json>        write the JSON document to a file (default: stdout)\n  --docs-out <docs.html>      also write a self-contained HTML docs page\n  --docs-mode scalar|swagger  docs page flavour (default: scalar)\n  --spec-url <url>            URL the docs page loads the spec from (default: /openapi.json)\n  -h, --help                  print this help and exit\n  --                          end of options; remaining arguments are input files\n\nInputs are Compact .rul files carrying '# @openapi.*' annotations (each up to 1048576 bytes).\nExit codes: 0 ok, 1 input/scan/IO failure, 2 usage error.\n"
   K_F_TITLE = "--title"
   K_F_VERSION = "--version"
   K_F_SERVER = "--server"
@@ -193,6 +197,7 @@ data seg 0 {
   K_F_SPEC_URL = "--spec-url"
   K_F_HELP = "--help"
   K_F_H = "-h"
+  K_F_DD = "--"
   K_V_SCALAR = "scalar"
   K_V_SWAGGER = "swagger"
   K_DEF_SPEC = "/openapi.json"
@@ -213,6 +218,9 @@ data seg 0 {
   K_M_OPEN = "cannot open input file"
   K_M_STAT = "cannot stat input file"
   K_M_ISDIR = "input path is a directory"
+  K_M_NOTREG = "input is not a regular file (FIFO, device or socket)"
+  K_M_OUT_CLASH = "output path is also an input file"
+  K_M_OUT_DUP = "--out and --docs-out must name different files"
   K_M_TOO_BIG = "input file is larger than 1048576 bytes"
   K_M_READ = "cannot read input file"
   K_M_LINEBREAK = "--title, --version and --server values must not contain line breaks"
@@ -416,7 +424,7 @@ $nb = Add %bump %n
 RegionStore i64x1 5 M_BUMP $nb
 End %n
 
-# func 15: classify(off, len) -> 0 positional, 1..=8 known flag, -1 unknown flag
+# func 15: classify(off, len) -> 0 positional, 1..=8 known flag, 9 = `--`, -1 unknown flag
 #   1=--title 2=--version 3=--server 4=--out 5=--docs-out 6=--docs-mode 7=--spec-url 8=--help|-h
 Func 15
 local %off = 0
@@ -477,6 +485,11 @@ $k9 = CmpEq $e9 1
 If $k9
   Return 8
 End
+$e10 = Call 13(%off, %len, K_F_DD.off, K_F_DD.len)
+$k10 = CmpEq $e10 1
+If $k10
+  Return 9
+End
 End -1
 
 # func 16: parse_args() -> 0 (exits with code 2 on usage errors, code 0 after --help)
@@ -489,6 +502,10 @@ local %code = 4
 local %vlen = 5
 local %voff = 6
 local %n = 7
+local %endopt = 8
+local %j = 9
+local %a = 10
+%endopt = 0
 %argc = SysArgc
 RegionStore i64x1 5 M_TITLE_LEN -1
 RegionStore i64x1 5 M_VERSION_LEN -1
@@ -506,6 +523,16 @@ Loop
   RegionStore i64x1 5 M_ERR_OFF %off
   RegionStore i64x1 5 M_ERR_LEN %len
   %code = Call 15(%off, %len)
+  $eo = CmpEq %endopt 1
+  If $eo
+    %code = 0
+  Else
+    $is_dd = CmpEq %code 9
+    If $is_dd
+      %endopt = 1
+      %code = 10
+    End
+  End
   $is_pos = CmpEq %code 0
   If $is_pos
     %n = RegionLoad i64x1 5 M_N_FILES
@@ -523,6 +550,9 @@ Loop
     $n1 = Add %n 1
     RegionStore i64x1 5 M_N_FILES $n1
   Else
+   $is_skip = CmpEq %code 10
+   $not_skip = MaskNot $is_skip
+   If $not_skip
     $unk = CmpLt %code 0
     If $unk
       _ = Call 12(2, K_M_UNKNOWN_FLAG.off, K_M_UNKNOWN_FLAG.len)
@@ -597,6 +627,7 @@ Loop
       RegionStore i64x1 5 M_SPEC_OFF %voff
       RegionStore i64x1 5 M_SPEC_LEN %vlen
     End
+   End
   End
   %i = Add %i 1
   Br 0
@@ -607,6 +638,59 @@ $nf = RegionLoad i64x1 5 M_N_FILES
 $none = CmpEq $nf 0
 If $none
   _ = Call 12(2, K_M_NOFILES.off, K_M_NOFILES.len)
+End
+# --out / --docs-out must not name an input file, nor each other
+%n = RegionLoad i64x1 5 M_OUT_LEN
+%a = RegionLoad i64x1 5 M_DOCS_LEN
+$has_out = CmpGt %n -1
+$has_docs = CmpGt %a -1
+If $has_docs
+  If $has_out
+    $oo = RegionLoad i64x1 5 M_OUT_OFF
+    $do = RegionLoad i64x1 5 M_DOCS_OFF
+    $dup = Call 26($oo, %n, $do, %a)
+    $isdup = CmpEq $dup 1
+    If $isdup
+      RegionStore i64x1 5 M_ERR_OFF $do
+      RegionStore i64x1 5 M_ERR_LEN %a
+      _ = Call 12(2, K_M_OUT_DUP.off, K_M_OUT_DUP.len)
+    End
+  End
+End
+%j = 0
+Block
+Loop
+  $jl = CmpLt %j $nf
+  $jd = MaskNot $jl
+  BrIf $jd 1
+  $jx = Mul %j 2
+  $jx2 = Add $jx M_FILES
+  $jx3 = Add $jx2 1
+  $fo = RegionLoad i64x1 5 $jx2
+  $fl = RegionLoad i64x1 5 $jx3
+  If $has_out
+    $oo2 = RegionLoad i64x1 5 M_OUT_OFF
+    $cl1 = Call 26($oo2, %n, $fo, $fl)
+    $s1 = CmpEq $cl1 1
+    If $s1
+      RegionStore i64x1 5 M_ERR_OFF $oo2
+      RegionStore i64x1 5 M_ERR_LEN %n
+      _ = Call 12(2, K_M_OUT_CLASH.off, K_M_OUT_CLASH.len)
+    End
+  End
+  If $has_docs
+    $do2 = RegionLoad i64x1 5 M_DOCS_OFF
+    $cl2 = Call 26($do2, %a, $fo, $fl)
+    $s2 = CmpEq $cl2 1
+    If $s2
+      RegionStore i64x1 5 M_ERR_OFF $do2
+      RegionStore i64x1 5 M_ERR_LEN %a
+      _ = Call 12(2, K_M_OUT_CLASH.off, K_M_OUT_CLASH.len)
+    End
+  End
+  %j = Add %j 1
+  Br 0
+End
 End
 End 0
 
@@ -645,7 +729,8 @@ RegionStore i64x1 5 M_ERR_OFF %poff
 RegionStore i64x1 5 M_ERR_LEN %plen
 $z = ConstI64 0
 $at = ConstI64 AT_FDCWD
-CallArg %poff %plen $z $z
+$nb = ConstI64 O_RDONLY_NONBLOCK
+CallArg %poff %plen $nb $z
 %fd = SysOpenAt $at 4
 $oerr = CmpLt %fd 0
 If $oerr
@@ -667,6 +752,12 @@ $isdir = CmpEq $fmt S_IFDIR
 If $isdir
   _ = SysClose %fd
   _ = Call 12(1, K_M_ISDIR.off, K_M_ISDIR.len)
+End
+$isreg = CmpEq $fmt S_IFREG
+$notreg = MaskNot $isreg
+If $notreg
+  _ = SysClose %fd
+  _ = Call 12(1, K_M_NOTREG.off, K_M_NOTREG.len)
 End
 $huge = CmpGt %size SRC_MAX_BYTES
 If $huge
@@ -1016,7 +1107,73 @@ $dol = RegionLoad i64x1 5 M_DOCS_LEN
 _ = Call 22($dof, $dol, %n)
 End 0
 
-# func 26: rul_openapi_cli::main() -> 0
+# func 26: same_path(aoff, alen, boff, blen) -> 1 if the two cli.buf strings name the same path text
+# (one leading "./" is ignored on each side), else 0.
+Func 26
+local %ao = 0
+local %al = 1
+local %bo = 2
+local %bl = 3
+local %i = 4
+$a2 = CmpGt %al 2
+If $a2
+  $a0 = RegionLoad u8x1 4 %ao
+  $a0c = Cast $a0
+  $ao1 = Add %ao 1
+  $a1 = RegionLoad u8x1 4 $ao1
+  $a1c = Cast $a1
+  $ad = CmpEq $a0c 46
+  $as = CmpEq $a1c 47
+  $apre = MaskAnd $ad $as
+  If $apre
+    %ao = Add %ao 2
+    %al = Sub %al 2
+  End
+End
+$b2 = CmpGt %bl 2
+If $b2
+  $b0 = RegionLoad u8x1 4 %bo
+  $b0c = Cast $b0
+  $bo1 = Add %bo 1
+  $b1 = RegionLoad u8x1 4 $bo1
+  $b1c = Cast $b1
+  $bd = CmpEq $b0c 46
+  $bs = CmpEq $b1c 47
+  $bpre = MaskAnd $bd $bs
+  If $bpre
+    %bo = Add %bo 2
+    %bl = Sub %bl 2
+  End
+End
+$same_len = CmpEq %al %bl
+$diff_len = MaskNot $same_len
+If $diff_len
+  Return 0
+End
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %al
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $x = Add %ao %i
+  $xb = RegionLoad u8x1 4 $x
+  $xc = Cast $xb
+  $y = Add %bo %i
+  $yb = RegionLoad u8x1 4 $y
+  $yc = Cast $yb
+  $eq = CmpEq $xc $yc
+  $neq = MaskNot $eq
+  If $neq
+    Return 0
+  End
+  %i = Add %i 1
+  Br 0
+End
+End
+End 1
+
+# func 27: rul_openapi_cli::main() -> 0
 Func rul_openapi_cli::main
 local %i = 0
 local %nf = 1

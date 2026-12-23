@@ -313,6 +313,19 @@ if "$BIN" --docs-out "$WORK/unsafe.html" --spec-url "javascript:alert(1)" "${FIL
 fi
 [ -s "$WORK/err.txt" ] || die "no stderr for unsafe spec URL"
 ok "javascript: spec URL rejected with a message"
+for u in "/spec.json" "./spec.json" "../spec.json" "https://api.example.com/openapi.json"; do
+  "$BIN" --docs-out "$WORK/url-ok.html" --spec-url "$u" "${FILES[@]}" >/dev/null 2>"$WORK/err.txt" \
+    || die "spec URL '$u' should be accepted"
+  grep -qF "$u" "$WORK/url-ok.html" || die "spec URL '$u' missing from the page"
+  ok "spec URL accepted: $u"
+done
+for u in '\evil' "javascript:alert(1)" "JavaScript:alert(1)" "data:text/html,x" "vbscript:x" "//evil.example/x.json"; do
+  rc=0
+  "$BIN" --docs-out "$WORK/url-bad.html" --spec-url "$u" "${FILES[@]}" >/dev/null 2>"$WORK/err.txt" || rc=$?
+  [ "$rc" -eq 1 ] || die "spec URL '$u' should exit 1, got $rc"
+  grep -q 'UNSAFE_URL' "$WORK/err.txt" || die "spec URL '$u': expected UNSAFE_URL on stderr"
+  ok "spec URL rejected: $u"
+done
 
 # --------------------------------------------------------------------------------------
 step "8. error paths"
@@ -342,6 +355,71 @@ expect_fail "unknown flag" 2 "$BIN" --nope "${FILES[0]}"
 expect_fail "no arguments" 2 "$BIN"
 expect_fail "flag without a value" 2 "$BIN" "${FILES[0]}" --title
 expect_fail "invalid --docs-mode" 2 "$BIN" --docs-mode html --docs-out "$WORK/x.html" "${FILES[0]}"
+
+# N5: nested arrays are unsupported (INVALID_TYPE, -5) and reported with file:line.
+printf '# @openapi.schema Grid { cells: array<array<string>> }\n' >"$WORK/nested.rul"
+expect_fail "array<array<T>> is unsupported" 1 "$BIN" "$WORK/nested.rul"
+grep -q 'nested.rul:1: INVALID_TYPE (-5)' "$WORK/err.txt" || die "nested array: expected 'nested.rul:1: INVALID_TYPE (-5)'"
+ok "array<array<T>> reports INVALID_TYPE (-5) with file:line"
+
+# --------------------------------------------------------------------------------------
+step "9. options and special files (--, output clashes, FIFO)"
+# `--` ends option parsing: later arguments are files even if they look like flags.
+printf '# @openapi GET /dd\n# @response 200 none\n' >"$WORK/-dash.rul"
+( cd "$WORK" && "$BIN" --out "$WORK/dd.json" -- -dash.rul >/dev/null 2>"$WORK/err.txt" ) || die "-- : file named -dash.rul should be read"
+grep -q '"/dd"' "$WORK/dd.json" || die "-- : output missing the route from -dash.rul"
+ok "-- ends option parsing (input named -dash.rul)"
+( cd "$WORK" && "$BIN" -- --nope.rul >/dev/null 2>"$WORK/err.txt" ) && die "-- : missing file --nope.rul should fail"
+grep -q 'cannot open' "$WORK/err.txt" || die "-- : '--nope.rul' should be treated as a file name"
+ok "-- : a flag-looking argument after -- is a file, not an unknown flag"
+rc=0; ( cd "$WORK" && "$BIN" --out dd2.json -- ) >/dev/null 2>"$WORK/err.txt" || rc=$?
+[ "$rc" -eq 2 ] || die "-- with no files should exit 2, got $rc"
+ok "-- with no input files exits 2"
+
+# Output paths must not clobber an input file (text comparison, one leading ./ ignored).
+cp "${FILES[0]}" "$WORK/victim.rul"
+cp "$WORK/victim.rul" "$WORK/victim.orig"
+expect_fail "--out equal to an input file" 2 "$BIN" --out "$WORK/victim.rul" "$WORK/victim.rul"
+grep -q 'also an input file' "$WORK/err.txt" || die "--out clash: wrong message"
+cmp -s "$WORK/victim.rul" "$WORK/victim.orig" || die "--out clash: input file was modified"
+cd "$WORK"
+expect_fail "--out ./x equal to input x" 2 "$BIN" --out ./victim.rul victim.rul
+cd "$REPO_ROOT"
+cmp -s "$WORK/victim.rul" "$WORK/victim.orig" || die "--out ./ clash: input file was modified"
+expect_fail "--docs-out equal to an input file" 2 "$BIN" --docs-out "$WORK/victim.rul" "$WORK/victim.rul"
+cmp -s "$WORK/victim.rul" "$WORK/victim.orig" || die "--docs-out clash: input file was modified"
+expect_fail "--out equal to --docs-out" 2 "$BIN" --out "$WORK/same.out" --docs-out "$WORK/same.out" "${FILES[0]}"
+grep -q 'different files' "$WORK/err.txt" || die "--out/--docs-out clash: wrong message"
+[ ! -e "$WORK/same.out" ] || die "--out/--docs-out clash: file was created"
+
+# Non-regular inputs (FIFO, device) are skipped with an error and must never hang.
+mkfifo "$WORK/pipe.rul"
+rc=0; timeout 10 "$BIN" "$WORK/pipe.rul" >/dev/null 2>"$WORK/err.txt" || rc=$?
+[ "$rc" -ne 124 ] || die "FIFO input hung the CLI"
+[ "$rc" -eq 1 ] || die "FIFO input: expected exit 1, got $rc"
+grep -q 'not a regular file' "$WORK/err.txt" || die "FIFO input: expected 'not a regular file' on stderr"
+ok "FIFO input rejected with exit 1 (no hang)"
+rc=0; timeout 10 "$BIN" /dev/null >/dev/null 2>"$WORK/err.txt" || rc=$?
+[ "$rc" -eq 1 ] || die "/dev/null input: expected exit 1, got $rc"
+ok "device input rejected with exit 1"
+
+# --------------------------------------------------------------------------------------
+step "10. token length boundary (4096 / 4097 bytes)"
+# Over-long route paths and schema names must be reported as a normal input error
+# (exit 1, <file>:<line> on stderr) - never a crash (70), a hang (124) or silent success.
+for n in 4096 4097; do
+  tok="$(python3 -c "print('a' * $n)")"
+  printf '# @openapi GET /%s\n# @response 200 none\n' "$tok" >"$WORK/longpath$n.rul"
+  printf '# @openapi.schema %s { id: string }\n' "$tok" >"$WORK/longschema$n.rul"
+  for kind in longpath longschema; do
+    rc=0; timeout 20 "$BIN" "$WORK/$kind$n.rul" >/dev/null 2>"$WORK/err.txt" || rc=$?
+    [ "$rc" -ne 70 ] || die "$kind$n: CLI crashed with exit 70"
+    [ "$rc" -ne 124 ] || die "$kind$n: CLI hung"
+    [ "$rc" -eq 1 ] || die "$kind$n: expected exit 1, got $rc"
+    grep -Eq "$kind$n\.rul:[0-9]+: " "$WORK/err.txt" || die "$kind$n: expected '<file>:<line>' on stderr"
+    ok "$kind $n bytes: exit 1 with <file>:<line>"
+  done
+done
 
 # --help prints usage on stdout and exits 0.
 "$BIN" --help >"$WORK/help.txt" || die "--help should exit 0"

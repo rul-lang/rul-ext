@@ -50,6 +50,8 @@ Single line or multi-line. Fields are separated by commas or line ends:
 
 A trailing `?` makes the field optional; every other field is listed under `required`. A quoted string after the type is the field description.
 
+`array<array<T>>` (nested arrays) is **not supported**: it is rejected with `INVALID_TYPE` (`-5`). Declare a named schema for the inner array and use `array<Name>` instead.
+
 ### Operations
 
 ```text
@@ -95,10 +97,26 @@ build/rul-openapi --title "My API" --version 1.0.0 --server https://api.example.
 | `--out <file>` | JSON destination (default: stdout). |
 | `--docs-out <file>` | Also writes a self-contained HTML docs page. |
 | `--docs-mode scalar\|swagger` | Page flavour (default `scalar`). |
-| `--spec-url <url>` | URL the page loads the spec from (default `/openapi.json`). Must be `http://`, `https://` or a root-relative path; `javascript:` and similar are rejected. |
+| `--spec-url <url>` | URL the page loads the spec from (default `/openapi.json`). See [Spec URL rules](#spec-url-rules). |
 | `-h`, `--help` | Usage on stdout, exit 0. |
+| `--` | Ends option parsing: every later argument is an input file, even if it starts with `-`. |
 
-Arguments after the flags are one or more `.rul` files (each up to 1 MiB). Exit codes: `0` success, `1` input, scan or I/O failure (stderr: `rul-openapi: <file>:<line>: <NAME> (<code>)`), `2` usage error (unknown flag, missing value, invalid mode, no input files, line breaks in `--title`/`--version`/`--server`).
+Arguments after the flags are one or more `.rul` files (each up to 1 MiB). Exit codes: `0` success, `1` input, scan or I/O failure (stderr: `rul-openapi: <file>:<line>: <NAME> (<code>)`), `2` usage error (unknown flag, missing value, invalid mode, no input files, line breaks in `--title`/`--version`/`--server`, an output path equal to an input file or to the other output).
+
+### Spec URL rules
+
+The spec URL is embedded in the docs page, so the core validates it (`set_docs_mode` / `render_docs_html`):
+
+| Accepted | Rejected (`UNSAFE_URL`, `-11`) |
+| :--- | :--- |
+| `/…` (root-relative), `./…`, `../…`, `https://…` (and `http://…`) | `\…`, `javascript:…`, `data:…`, `vbscript:…` (any letter case), `//host…` (protocol-relative), empty or space-led values |
+
+### Files, `--` and output paths
+
+* Inputs must be regular files up to 1 MiB. Directories, FIFOs, devices and sockets are skipped with an error (`input is not a regular file`, exit `1`); the CLI opens inputs non-blocking, so a FIFO can never hang it.
+* `--out` and `--docs-out` must not name an input file, and must not name each other: the CLI exits `2` before writing anything. The check compares path text (one leading `./` is ignored); it does not resolve symlinks or hard links.
+* Use `--` before file names that start with `-`: `rul-openapi --out api.json -- -odd-name.rul`.
+
 
 ## Linking the core into a pure-Rul HTTP server
 
