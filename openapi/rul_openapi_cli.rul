@@ -1,0 +1,1095 @@
+# Rul v1.3.1 Extension Package (`rul-lang/rul-ext`): `rul-openapi` static command-line front end
+#
+# Pure-Rul, zero-FFI (no `CAP_FFI`) driver for `openapi/openapi.rul`. Link it as the entry module
+# after `openapi.rul` to get a fully static ELF64 (`ldd` -> "not a dynamic executable") that scans
+# Compact `.rul` sources for `# @openapi.*` annotations and emits an OpenAPI 3.1.0 JSON document
+# plus an optional self-contained HTML documentation page (Scalar or Swagger UI).
+#
+#   rul link --optimize openapi/openapi.rul openapi/rul_openapi_cli.rul -o rul-openapi.rl
+#   rul build --optimize -o rul-openapi rul-openapi.rl
+#   ./rul-openapi --title "Acme API" --version 1.0.0 --server https://api.example.com \
+#       --out openapi.json --docs-out docs.html customers.rul invoices.rul
+#
+# Capabilities: `cap 0x138` = CAP_DIVERGE (0x08) | CAP_FS_READ (0x10) | CAP_FS_WRITE (0x20) | CAP_STDIO (0x100).
+#
+# Regions (7 linked regions in total, `<= 8`):
+#   - openapi.src  (slot 0, imported, u8:plain,  0..1048576): source text handed to `openapi::scan_source`
+#   - openapi.out  (slot 1, imported, u8:plain,  0..1048576): JSON / HTML output produced by `openapi.rul`
+#   - openapi.pool (slot 2, imported, u8:plain,  0..524288):  interner pool owned by `openapi.rul`
+#   - openapi.meta (slot 3, imported, i64:plain, 0..65536):   state owned by `openapi.rul`
+#   - cli.buf      (slot 4, local,    u8:plain,  0..262144):  argv bytes [0..196608) + scratch [196608..262144)
+#   - cli.meta     (slot 5, local,    i64:plain, 0..256):     parsed flags and (offset, length) tables
+#
+# cli.meta layout (all words are i64):
+#   [0]=title_off [1]=title_len (-1 = unset)   [2]=version_off [3]=version_len (-1 = unset)
+#   [4]=out_off [5]=out_len (-1 = stdout)      [6]=docs_out_off [7]=docs_out_len (-1 = no docs)
+#   [8]=docs_mode (0=scalar, 1=swagger)        [9]=spec_url_off [10]=spec_url_len (-1 = unset)
+#   [11]=n_servers [12]=n_files [13]=argv bump pointer [14]=offset of the argument read last
+#   [16]=error argument offset [17]=error argument length (0 = none)
+#   [32..96)=server (off, len) pairs, up to 32   [96..224)=input file (off, len) pairs, up to 64
+#   [224..232)=SysStat output (8 words: [0]=size, [1]=mode, ...)
+#
+# Command line:
+#   rul-openapi [flags] <file.rul>...
+#     --title <text>            override `info.title` (also the <title> of the docs page)
+#     --version <text>          override `info.version`
+#     --server <url>            add a server (repeatable, up to 32)
+#     --out <openapi.json>      write the JSON document to a file (default: stdout)
+#     --docs-out <docs.html>    also write an HTML documentation page
+#     --docs-mode scalar|swagger  docs flavour (default: scalar)
+#     --spec-url <url>          URL the docs page loads the spec from (default: /openapi.json)
+#     -h, --help                print usage and exit 0
+#
+# Flow: parse argv -> openapi::begin_spec -> scan each input (<= 1048576 bytes, regular file) ->
+#       apply --title/--version/--server by scanning synthesized `# @openapi.info` / `# @openapi.server`
+#       lines (CLI values win because they are scanned last) -> openapi::finish_json -> write JSON ->
+#       optional openapi::set_docs_mode + openapi::render_docs_html -> write HTML.
+#
+# Exit codes: 0 success, 1 input/scan/IO failure (message on stderr), 2 usage error (message on stderr).
+
+cap 0x138
+default fg=0 pol=l1
+
+const CLI_ARG_LIM = 196608
+const CLI_SCR = 196608
+const CLI_SCR_LEN = 65536
+const CLI_BUF_BYTES = 262144
+const CLI_META_WORDS = 256
+const SRC_MAX_BYTES = 1048576
+const OUT_MAX_BYTES = 1048576
+const POOL_MAX_BYTES = 524288
+const META_MAX_WORDS = 65536
+const SYNTH_BYTES = 500000
+
+const M_TITLE_OFF = 0
+const M_TITLE_LEN = 1
+const M_VERSION_OFF = 2
+const M_VERSION_LEN = 3
+const M_OUT_OFF = 4
+const M_OUT_LEN = 5
+const M_DOCS_OFF = 6
+const M_DOCS_LEN = 7
+const M_DOCS_MODE = 8
+const M_SPEC_OFF = 9
+const M_SPEC_LEN = 10
+const M_N_SERVERS = 11
+const M_N_FILES = 12
+const M_BUMP = 13
+const M_LAST_OFF = 14
+const M_ERR_OFF = 16
+const M_ERR_LEN = 17
+const M_SERVERS = 32
+const M_FILES = 96
+const M_STAT = 224
+const M_STAT_MODE = 225
+
+const MAX_SERVERS = 32
+const MAX_FILES = 64
+
+const AT_FDCWD = -100
+const O_WRITE_CREATE_TRUNC = 577
+const FILE_MODE = 420
+const S_IFMT = 61440
+const S_IFDIR = 16384
+
+# Imported openapi.rul regions (slots 0..=3) and local regions (slots 4..=5)
+import region openapi.src 0
+import region openapi.out 1
+import region openapi.pool 2
+import region openapi.meta 3
+
+# Imported openapi.rul functions (local ids 0..=7)
+import func openapi::init 0
+import func openapi::begin_spec 1
+import func openapi::scan_source 2
+import func openapi::finish_json 3
+import func openapi::out_len 4
+import func openapi::last_error_line 5
+import func openapi::set_docs_mode 6
+import func openapi::render_docs_html 7
+
+export func rul_openapi_cli::main 26
+
+proof 1 rule=region_decl target=0 lo=0 hi=SRC_MAX_BYTES witness=u8:plain
+proof 2 rule=region_decl target=1 lo=0 hi=OUT_MAX_BYTES witness=u8:plain
+proof 3 rule=region_decl target=2 lo=0 hi=POOL_MAX_BYTES witness=u8:plain
+proof 4 rule=region_decl target=3 lo=0 hi=META_MAX_WORDS witness=i64:plain
+proof 5 rule=region_decl target=4 lo=0 hi=CLI_BUF_BYTES witness=u8:plain
+proof 6 rule=region_decl target=5 lo=0 hi=CLI_META_WORDS witness=i64:plain
+
+# Imports
+proof 7 rule=func_sig target=0 lo=0 hi=0 witness=i64
+proof 8 rule=func_sig target=1 lo=0 hi=0 witness=i64
+proof 9 rule=func_sig target=2 lo=2 hi=i64,i64 witness=i64
+proof 10 rule=func_sig target=3 lo=0 hi=0 witness=i64
+proof 11 rule=func_sig target=4 lo=0 hi=0 witness=i64
+proof 12 rule=func_sig target=5 lo=0 hi=0 witness=i64
+proof 13 rule=func_sig target=6 lo=1 hi=i64 witness=i64
+proof 14 rule=func_sig target=7 lo=4 hi=i64,i64,i64,i64 witness=i64
+# Local helpers
+proof 15 rule=func_sig target=8 lo=3 hi=i64,i64,i64 witness=i64
+proof 16 rule=func_sig target=9 lo=3 hi=i64,i64,i64 witness=i64
+proof 17 rule=func_sig target=10 lo=2 hi=i64,i64 witness=i64
+proof 18 rule=func_sig target=11 lo=2 hi=i64,i64 witness=i64
+proof 19 rule=func_sig target=12 lo=3 hi=i64,i64,i64 witness=i64
+proof 20 rule=func_sig target=13 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof 21 rule=func_sig target=14 lo=1 hi=i64 witness=i64
+proof 22 rule=func_sig target=15 lo=2 hi=i64,i64 witness=i64
+proof 23 rule=func_sig target=16 lo=0 hi=0 witness=i64
+proof 24 rule=func_sig target=17 lo=1 hi=i64 witness=i64
+proof 25 rule=func_sig target=18 lo=1 hi=i64 witness=i64
+proof 26 rule=func_sig target=19 lo=3 hi=i64,i64,i64 witness=i64
+proof 27 rule=func_sig target=20 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof 28 rule=func_sig target=21 lo=0 hi=0 witness=i64
+proof 29 rule=func_sig target=22 lo=3 hi=i64,i64,i64 witness=i64
+proof 30 rule=func_sig target=23 lo=2 hi=i64,i64 witness=i64
+proof 31 rule=func_sig target=24 lo=2 hi=i64,i64 witness=i64
+proof 32 rule=func_sig target=25 lo=0 hi=0 witness=i64
+proof 33 rule=func_sig target=26 lo=0 hi=0 witness=i64
+
+func_region_effect func=0 slots=0..=3 pre=owned post=owned
+func_region_effect func=1 slots=0..=3 pre=owned post=owned
+func_region_effect func=2 slots=0..=3 pre=owned post=owned
+func_region_effect func=3 slots=0..=3 pre=owned post=owned
+func_region_effect func=4 slots=3 pre=owned post=owned
+func_region_effect func=5 slots=3 pre=owned post=owned
+func_region_effect func=6 slots=3 pre=owned post=owned
+func_region_effect func=7 slots=0..=3 pre=owned post=owned
+func_region_effect func=8 slots=4 pre=owned post=owned
+func_region_effect func=9 slots=4 pre=owned post=owned
+func_region_effect func=10 slots=1 pre=owned post=owned
+func_region_effect func=11 slots=4 pre=owned post=owned
+func_region_effect func=12 slots=4..=5 pre=owned post=owned
+func_region_effect func=13 slots=4 pre=owned post=owned
+func_region_effect func=14 slots=4..=5 pre=owned post=owned
+func_region_effect func=15 slots=4 pre=owned post=owned
+func_region_effect func=16 slots=4..=5 pre=owned post=owned
+func_region_effect func=17 slots=0 pre=owned post=owned
+func_region_effect func=18 slots=0,4..=5 pre=owned post=owned
+func_region_effect func=19 slots=0 pre=owned post=owned
+func_region_effect func=20 slots=0,4 pre=owned post=owned
+func_region_effect func=21 slots=0,4..=5 pre=owned post=owned
+func_region_effect func=22 slots=1,4..=5 pre=owned post=owned
+func_region_effect func=23 slots=4 pre=owned post=owned
+func_region_effect func=24 slots=3..=5 pre=owned post=owned
+func_region_effect func=25 slots=0..=5 pre=owned post=owned
+func_region_effect func=26 slots=0..=5 pre=owned post=owned
+
+data seg 0 {
+  K_PFX = "rul-openapi: "
+  K_COLON = ": "
+  K_COL1 = ":"
+  K_MINUS = "-"
+  K_NL = "\n"
+  K_OPEN_PAREN = " ("
+  K_CLOSE_PAREN = ")"
+  K_USAGE = "rul-openapi: generate an OpenAPI 3.1.0 document from Rul sources\n\nUsage:\n  rul-openapi [flags] <file.rul>...\n\nFlags:\n  --title <text>              override info.title (also the docs page <title>)\n  --version <text>            override info.version\n  --server <url>              add a server URL (repeatable, up to 32)\n  --out <openapi.json>        write the JSON document to a file (default: stdout)\n  --docs-out <docs.html>      also write a self-contained HTML docs page\n  --docs-mode scalar|swagger  docs page flavour (default: scalar)\n  --spec-url <url>            URL the docs page loads the spec from (default: /openapi.json)\n  -h, --help                  print this help and exit\n\nInputs are Compact .rul files carrying '# @openapi.*' annotations (each up to 1048576 bytes).\nExit codes: 0 ok, 1 input/scan/IO failure, 2 usage error.\n"
+  K_F_TITLE = "--title"
+  K_F_VERSION = "--version"
+  K_F_SERVER = "--server"
+  K_F_OUT = "--out"
+  K_F_DOCS_OUT = "--docs-out"
+  K_F_DOCS_MODE = "--docs-mode"
+  K_F_SPEC_URL = "--spec-url"
+  K_F_HELP = "--help"
+  K_F_H = "-h"
+  K_V_SCALAR = "scalar"
+  K_V_SWAGGER = "swagger"
+  K_DEF_SPEC = "/openapi.json"
+  K_DEF_TITLE = "API Documentation"
+  K_INFO_PFX = "# @openapi.info"
+  K_TITLE_EQ = " title=\""
+  K_VERSION_EQ = " version=\""
+  K_QUOTE = "\""
+  K_SERVER_PFX = "# @openapi.server url=\""
+  K_SERVER_SFX = "\"\n"
+  K_M_NOFILES = "no input .rul files given (see --help)"
+  K_M_UNKNOWN_FLAG = "unknown flag"
+  K_M_MISSING_VALUE = "missing value for flag"
+  K_M_BAD_MODE = "invalid --docs-mode (expected scalar or swagger)"
+  K_M_TOO_LONG = "command-line arguments are too long"
+  K_M_TOO_MANY_FILES = "too many input files (max 64)"
+  K_M_TOO_MANY_SERVERS = "too many --server flags (max 32)"
+  K_M_OPEN = "cannot open input file"
+  K_M_STAT = "cannot stat input file"
+  K_M_ISDIR = "input path is a directory"
+  K_M_TOO_BIG = "input file is larger than 1048576 bytes"
+  K_M_READ = "cannot read input file"
+  K_M_LINEBREAK = "--title, --version and --server values must not contain line breaks"
+  K_M_OUT_OPEN = "cannot create output file"
+  K_M_OUT_WRITE = "cannot write output"
+  K_M_INTERNAL = "internal error"
+  K_E1 = "INVALID_RANGE"
+  K_E2 = "SYNTAX"
+  K_E3 = "INVALID_METHOD"
+  K_E4 = "INVALID_PATH"
+  K_E5 = "INVALID_TYPE"
+  K_E6 = "DUP_ROUTE"
+  K_E7 = "DUP_SCHEMA"
+  K_E8 = "UNKNOWN_REF"
+  K_E9 = "LIMIT_EXCEEDED"
+  K_E10 = "INVALID_MODE"
+  K_E11 = "UNSAFE_URL"
+  K_E12 = "INVALID_STATUS"
+  K_E13 = "INVALID_SEC_SCHEME"
+  K_E_OTHER = "UNKNOWN_ERROR"
+}
+
+# func 8: wr_const(fd, koff, klen) -> 0 or -1
+# Copies const_data[koff..koff+klen) into the cli.buf scratch area and writes it fully to `fd`.
+Func 8
+local %fd = 0
+local %koff = 1
+local %klen = 2
+local %i = 3
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %klen
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $s = Add %koff %i
+  $b = ConstDataLoad u8x1 0 $s
+  $d = Add CLI_SCR %i
+  RegionStore u8x1 4 $d $b
+  %i = Add %i 1
+  Br 0
+End
+End
+$r = Call 9(%fd, CLI_SCR, %klen)
+End $r
+
+# func 9: wr_buf(fd, off, len) -> 0 or -1
+# Writes cli.buf[off..off+len) fully to `fd` (retries partial writes).
+Func 9
+local %fd = 0
+local %off = 1
+local %len = 2
+local %p = 3
+%p = 0
+Block
+Loop
+  $lt = CmpLt %p %len
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $o = Add %off %p
+  $rem = Sub %len %p
+  $w = SysWrite %fd 4 $o $rem
+  $bad = CmpLt $w 1
+  If $bad
+    Return -1
+  End
+  %p = Add %p $w
+  Br 0
+End
+End
+End 0
+
+# func 10: wr_out(fd, len) -> 0 or -1
+# Writes openapi.out[0..len) fully to `fd` (retries partial writes).
+Func 10
+local %fd = 0
+local %len = 1
+local %p = 2
+%p = 0
+Block
+Loop
+  $lt = CmpLt %p %len
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $rem = Sub %len %p
+  $w = SysWrite %fd 1 %p $rem
+  $bad = CmpLt $w 1
+  If $bad
+    Return -1
+  End
+  %p = Add %p $w
+  Br 0
+End
+End
+End 0
+
+# func 11: wr_num(fd, n) -> 0 or -1   (n >= 0, decimal)
+Func 11
+local %fd = 0
+local %n = 1
+local %p = 2
+%p = Add CLI_SCR 32
+Block
+Loop
+  %p = Sub %p 1
+  $dg = Rem %n 10
+  $ch = Add $dg 48
+  $cb = Cast u8x1 $ch
+  RegionStore u8x1 4 %p $cb
+  %n = Div %n 10
+  $z = CmpEq %n 0
+  BrIf $z 1
+  Br 0
+End
+End
+$end = Add CLI_SCR 32
+$len = Sub $end %p
+$r = Call 9(%fd, %p, $len)
+End $r
+
+# func 12: fail(code, koff, klen) -> never returns
+# Prints "rul-openapi: <message>[: <argument>]\n" to stderr and exits with `code`.
+# The optional argument is cli.meta[M_ERR_OFF..+M_ERR_LEN) (0 length = none).
+Func 12
+local %code = 0
+local %koff = 1
+local %klen = 2
+_ = Call 8(2, K_PFX.off, K_PFX.len)
+_ = Call 8(2, %koff, %klen)
+$al = RegionLoad i64x1 5 M_ERR_LEN
+$has = CmpGt $al 0
+If $has
+  _ = Call 8(2, K_COLON.off, K_COLON.len)
+  $ao = RegionLoad i64x1 5 M_ERR_OFF
+  _ = Call 9(2, $ao, $al)
+End
+_ = Call 8(2, K_NL.off, K_NL.len)
+_ = SysExit %code
+End 0
+
+# func 13: eq_const(off, len, koff, klen) -> 1 if cli.buf[off..off+len) == const_data[koff..koff+klen) else 0
+Func 13
+local %off = 0
+local %len = 1
+local %koff = 2
+local %klen = 3
+local %i = 4
+$ne = CmpEq %len %klen
+$diff = MaskNot $ne
+If $diff
+  Return 0
+End
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %len
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $a = Add %off %i
+  $ab = RegionLoad u8x1 4 $a
+  $ai = Cast $ab
+  $k = Add %koff %i
+  $kb = ConstDataLoad u8x1 0 $k
+  $ki = Cast $kb
+  $same = CmpEq $ai $ki
+  $nsame = MaskNot $same
+  If $nsame
+    Return 0
+  End
+  %i = Add %i 1
+  Br 0
+End
+End
+End 1
+
+# func 14: read_arg(idx) -> len (>= 0); copies user argument `idx` into cli.buf at the bump pointer
+# and stores its offset in cli.meta[M_LAST_OFF]. Exits with code 2 when the arguments do not fit.
+Func 14
+local %idx = 0
+local %bump = 1
+local %rem = 2
+local %n = 3
+%bump = RegionLoad i64x1 5 M_BUMP
+%rem = Sub CLI_ARG_LIM %bump
+$nofit = CmpLt %rem 2
+If $nofit
+  RegionStore i64x1 5 M_ERR_LEN 0
+  _ = Call 12(2, K_M_TOO_LONG.off, K_M_TOO_LONG.len)
+End
+%n = SysArgv %idx 4 %bump %rem
+$neg = CmpLt %n 0
+$big = CmpLt %n %rem
+$toolong = MaskNot $big
+$bad = MaskOr $neg $toolong
+If $bad
+  RegionStore i64x1 5 M_ERR_LEN 0
+  _ = Call 12(2, K_M_TOO_LONG.off, K_M_TOO_LONG.len)
+End
+RegionStore i64x1 5 M_LAST_OFF %bump
+$nb = Add %bump %n
+RegionStore i64x1 5 M_BUMP $nb
+End %n
+
+# func 15: classify(off, len) -> 0 positional, 1..=8 known flag, -1 unknown flag
+#   1=--title 2=--version 3=--server 4=--out 5=--docs-out 6=--docs-mode 7=--spec-url 8=--help|-h
+Func 15
+local %off = 0
+local %len = 1
+$empty = CmpEq %len 0
+If $empty
+  Return 0
+End
+$b0 = RegionLoad u8x1 4 %off
+$c0 = Cast $b0
+$dash = CmpEq $c0 45
+$nodash = MaskNot $dash
+If $nodash
+  Return 0
+End
+$e1 = Call 13(%off, %len, K_F_TITLE.off, K_F_TITLE.len)
+$k1 = CmpEq $e1 1
+If $k1
+  Return 1
+End
+$e2 = Call 13(%off, %len, K_F_VERSION.off, K_F_VERSION.len)
+$k2 = CmpEq $e2 1
+If $k2
+  Return 2
+End
+$e3 = Call 13(%off, %len, K_F_SERVER.off, K_F_SERVER.len)
+$k3 = CmpEq $e3 1
+If $k3
+  Return 3
+End
+$e4 = Call 13(%off, %len, K_F_OUT.off, K_F_OUT.len)
+$k4 = CmpEq $e4 1
+If $k4
+  Return 4
+End
+$e5 = Call 13(%off, %len, K_F_DOCS_OUT.off, K_F_DOCS_OUT.len)
+$k5 = CmpEq $e5 1
+If $k5
+  Return 5
+End
+$e6 = Call 13(%off, %len, K_F_DOCS_MODE.off, K_F_DOCS_MODE.len)
+$k6 = CmpEq $e6 1
+If $k6
+  Return 6
+End
+$e7 = Call 13(%off, %len, K_F_SPEC_URL.off, K_F_SPEC_URL.len)
+$k7 = CmpEq $e7 1
+If $k7
+  Return 7
+End
+$e8 = Call 13(%off, %len, K_F_HELP.off, K_F_HELP.len)
+$k8 = CmpEq $e8 1
+If $k8
+  Return 8
+End
+$e9 = Call 13(%off, %len, K_F_H.off, K_F_H.len)
+$k9 = CmpEq $e9 1
+If $k9
+  Return 8
+End
+End -1
+
+# func 16: parse_args() -> 0 (exits with code 2 on usage errors, code 0 after --help)
+Func 16
+local %argc = 0
+local %i = 1
+local %len = 2
+local %off = 3
+local %code = 4
+local %vlen = 5
+local %voff = 6
+local %n = 7
+%argc = SysArgc
+RegionStore i64x1 5 M_TITLE_LEN -1
+RegionStore i64x1 5 M_VERSION_LEN -1
+RegionStore i64x1 5 M_OUT_LEN -1
+RegionStore i64x1 5 M_DOCS_LEN -1
+RegionStore i64x1 5 M_SPEC_LEN -1
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %argc
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  %len = Call 14(%i)
+  %off = RegionLoad i64x1 5 M_LAST_OFF
+  RegionStore i64x1 5 M_ERR_OFF %off
+  RegionStore i64x1 5 M_ERR_LEN %len
+  %code = Call 15(%off, %len)
+  $is_pos = CmpEq %code 0
+  If $is_pos
+    %n = RegionLoad i64x1 5 M_N_FILES
+    $full = CmpLt %n MAX_FILES
+    $nfull = MaskNot $full
+    If $nfull
+      RegionStore i64x1 5 M_ERR_LEN 0
+      _ = Call 12(2, K_M_TOO_MANY_FILES.off, K_M_TOO_MANY_FILES.len)
+    End
+    $slot = Mul %n 2
+    $slot2 = Add $slot M_FILES
+    $slot3 = Add $slot2 1
+    RegionStore i64x1 5 $slot2 %off
+    RegionStore i64x1 5 $slot3 %len
+    $n1 = Add %n 1
+    RegionStore i64x1 5 M_N_FILES $n1
+  Else
+    $unk = CmpLt %code 0
+    If $unk
+      _ = Call 12(2, K_M_UNKNOWN_FLAG.off, K_M_UNKNOWN_FLAG.len)
+    End
+    $is_help = CmpEq %code 8
+    If $is_help
+      _ = Call 8(1, K_USAGE.off, K_USAGE.len)
+      _ = SysExit 0
+    End
+    %i = Add %i 1
+    $miss = CmpLt %i %argc
+    $nomiss = MaskNot $miss
+    If $nomiss
+      _ = Call 12(2, K_M_MISSING_VALUE.off, K_M_MISSING_VALUE.len)
+    End
+    %vlen = Call 14(%i)
+    %voff = RegionLoad i64x1 5 M_LAST_OFF
+    $c1 = CmpEq %code 1
+    If $c1
+      RegionStore i64x1 5 M_TITLE_OFF %voff
+      RegionStore i64x1 5 M_TITLE_LEN %vlen
+    End
+    $c2 = CmpEq %code 2
+    If $c2
+      RegionStore i64x1 5 M_VERSION_OFF %voff
+      RegionStore i64x1 5 M_VERSION_LEN %vlen
+    End
+    $c3 = CmpEq %code 3
+    If $c3
+      %n = RegionLoad i64x1 5 M_N_SERVERS
+      $sfull = CmpLt %n MAX_SERVERS
+      $snfull = MaskNot $sfull
+      If $snfull
+        RegionStore i64x1 5 M_ERR_LEN 0
+        _ = Call 12(2, K_M_TOO_MANY_SERVERS.off, K_M_TOO_MANY_SERVERS.len)
+      End
+      $ss = Mul %n 2
+      $ss2 = Add $ss M_SERVERS
+      $ss3 = Add $ss2 1
+      RegionStore i64x1 5 $ss2 %voff
+      RegionStore i64x1 5 $ss3 %vlen
+      $sn1 = Add %n 1
+      RegionStore i64x1 5 M_N_SERVERS $sn1
+    End
+    $c4 = CmpEq %code 4
+    If $c4
+      RegionStore i64x1 5 M_OUT_OFF %voff
+      RegionStore i64x1 5 M_OUT_LEN %vlen
+    End
+    $c5 = CmpEq %code 5
+    If $c5
+      RegionStore i64x1 5 M_DOCS_OFF %voff
+      RegionStore i64x1 5 M_DOCS_LEN %vlen
+    End
+    $c6 = CmpEq %code 6
+    If $c6
+      $m0 = Call 13(%voff, %vlen, K_V_SCALAR.off, K_V_SCALAR.len)
+      $m1 = Call 13(%voff, %vlen, K_V_SWAGGER.off, K_V_SWAGGER.len)
+      $mk0 = CmpEq $m0 1
+      $mk1 = CmpEq $m1 1
+      $mok = MaskOr $mk0 $mk1
+      $mbad = MaskNot $mok
+      If $mbad
+        RegionStore i64x1 5 M_ERR_OFF %voff
+        RegionStore i64x1 5 M_ERR_LEN %vlen
+        _ = Call 12(2, K_M_BAD_MODE.off, K_M_BAD_MODE.len)
+      End
+      RegionStore i64x1 5 M_DOCS_MODE $m1
+    End
+    $c7 = CmpEq %code 7
+    If $c7
+      RegionStore i64x1 5 M_SPEC_OFF %voff
+      RegionStore i64x1 5 M_SPEC_LEN %vlen
+    End
+  End
+  %i = Add %i 1
+  Br 0
+End
+End
+RegionStore i64x1 5 M_ERR_LEN 0
+$nf = RegionLoad i64x1 5 M_N_FILES
+$none = CmpEq $nf 0
+If $none
+  _ = Call 12(2, K_M_NOFILES.off, K_M_NOFILES.len)
+End
+End 0
+
+# func 17: ensure_src(n) -> 0 or -1; grows openapi.src to at least `n` bytes (n <= 1048576)
+Func 17
+local %n = 0
+local %cur = 1
+$big = CmpGt %n SRC_MAX_BYTES
+If $big
+  Return -1
+End
+%cur = RegionLen 0
+$short = CmpLt %cur %n
+If $short
+  $delta = Sub %n %cur
+  _ = RegionGrow 0 $delta
+End
+End 0
+
+# func 18: read_file(idx) -> bytes read into openapi.src[0..n) (0 for an empty file)
+# Exits with code 1 and a stderr message on open/stat/size/read errors.
+Func 18
+local %idx = 0
+local %poff = 1
+local %plen = 2
+local %fd = 3
+local %size = 4
+local %pos = 5
+local %rc = 6
+$ix = Mul %idx 2
+$ix2 = Add $ix M_FILES
+$ix3 = Add $ix2 1
+%poff = RegionLoad i64x1 5 $ix2
+%plen = RegionLoad i64x1 5 $ix3
+RegionStore i64x1 5 M_ERR_OFF %poff
+RegionStore i64x1 5 M_ERR_LEN %plen
+$z = ConstI64 0
+$at = ConstI64 AT_FDCWD
+CallArg %poff %plen $z $z
+%fd = SysOpenAt $at 4
+$oerr = CmpLt %fd 0
+If $oerr
+  _ = Call 12(1, K_M_OPEN.off, K_M_OPEN.len)
+End
+$so = ConstI64 M_STAT
+$fdv = Add %fd 0
+CallArg $z $z $z
+%rc = SysStat $fdv none 5 $so
+$serr = CmpLt %rc 0
+If $serr
+  _ = SysClose %fd
+  _ = Call 12(1, K_M_STAT.off, K_M_STAT.len)
+End
+%size = RegionLoad i64x1 5 M_STAT
+$mode = RegionLoad i64x1 5 M_STAT_MODE
+$fmt = BitAnd $mode S_IFMT
+$isdir = CmpEq $fmt S_IFDIR
+If $isdir
+  _ = SysClose %fd
+  _ = Call 12(1, K_M_ISDIR.off, K_M_ISDIR.len)
+End
+$huge = CmpGt %size SRC_MAX_BYTES
+If $huge
+  _ = SysClose %fd
+  _ = Call 12(1, K_M_TOO_BIG.off, K_M_TOO_BIG.len)
+End
+_ = Call 17(%size)
+%pos = 0
+Block
+Loop
+  $lt = CmpLt %pos %size
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $want = Sub %size %pos
+  $got = SysRead %fd 0 %pos $want
+  $rerr = CmpLt $got 0
+  If $rerr
+    _ = SysClose %fd
+    _ = Call 12(1, K_M_READ.off, K_M_READ.len)
+  End
+  $eof = CmpEq $got 0
+  BrIf $eof 1
+  %pos = Add %pos $got
+  Br 0
+End
+End
+_ = SysClose %fd
+End %pos
+
+# func 19: put_const(pos, koff, klen) -> pos + klen; appends const_data[koff..koff+klen) to openapi.src
+Func 19
+local %pos = 0
+local %koff = 1
+local %klen = 2
+local %i = 3
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %klen
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $s = Add %koff %i
+  $b = ConstDataLoad u8x1 0 $s
+  $d = Add %pos %i
+  RegionStore u8x1 0 $d $b
+  %i = Add %i 1
+  Br 0
+End
+End
+$np = Add %pos %klen
+End $np
+
+# func 20: put_buf(pos, off, len, esc) -> new pos, or -1 on a line break when esc != 0
+# Appends cli.buf[off..off+len) to openapi.src; with esc != 0 every '"' and '\' gets a '\' prefix.
+Func 20
+local %pos = 0
+local %off = 1
+local %len = 2
+local %esc = 3
+local %i = 4
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %len
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $s = Add %off %i
+  $b = RegionLoad u8x1 4 $s
+  $c = Cast $b
+  $e = CmpGt %esc 0
+  If $e
+    $nl = CmpEq $c 10
+    $cr = CmpEq $c 13
+    $lb = MaskOr $nl $cr
+    If $lb
+      Return -1
+    End
+    $q = CmpEq $c 34
+    $bs = CmpEq $c 92
+    $need = MaskOr $q $bs
+    If $need
+      $bsl = Cast u8x1 92
+      RegionStore u8x1 0 %pos $bsl
+      %pos = Add %pos 1
+    End
+  End
+  RegionStore u8x1 0 %pos $b
+  %pos = Add %pos 1
+  %i = Add %i 1
+  Br 0
+End
+End
+End %pos
+
+# func 21: synth() -> length of the synthesized override annotations in openapi.src (0 = none)
+# Emits `# @openapi.info title="..." version="..."` (only the flags that were passed) and one
+# `# @openapi.server url="..."` line per --server. Exits with code 2 on line breaks in values.
+Func 21
+local %pos = 0
+local %tl = 1
+local %vl = 2
+local %ns = 3
+local %i = 4
+local %o = 5
+local %l = 6
+%pos = 0
+_ = Call 17(SYNTH_BYTES)
+%tl = RegionLoad i64x1 5 M_TITLE_LEN
+%vl = RegionLoad i64x1 5 M_VERSION_LEN
+$ht = CmpGt %tl -1
+$hv = CmpGt %vl -1
+$hinfo = MaskOr $ht $hv
+If $hinfo
+  %pos = Call 19(%pos, K_INFO_PFX.off, K_INFO_PFX.len)
+  If $ht
+    %pos = Call 19(%pos, K_TITLE_EQ.off, K_TITLE_EQ.len)
+    %o = RegionLoad i64x1 5 M_TITLE_OFF
+    %pos = Call 20(%pos, %o, %tl, 1)
+    $tbad = CmpLt %pos 0
+    If $tbad
+      RegionStore i64x1 5 M_ERR_LEN 0
+      _ = Call 12(2, K_M_LINEBREAK.off, K_M_LINEBREAK.len)
+    End
+    %pos = Call 19(%pos, K_QUOTE.off, K_QUOTE.len)
+  End
+  If $hv
+    %pos = Call 19(%pos, K_VERSION_EQ.off, K_VERSION_EQ.len)
+    %o = RegionLoad i64x1 5 M_VERSION_OFF
+    %pos = Call 20(%pos, %o, %vl, 1)
+    $vbad = CmpLt %pos 0
+    If $vbad
+      RegionStore i64x1 5 M_ERR_LEN 0
+      _ = Call 12(2, K_M_LINEBREAK.off, K_M_LINEBREAK.len)
+    End
+    %pos = Call 19(%pos, K_QUOTE.off, K_QUOTE.len)
+  End
+  %pos = Call 19(%pos, K_NL.off, K_NL.len)
+End
+%ns = RegionLoad i64x1 5 M_N_SERVERS
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %ns
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  $ix = Mul %i 2
+  $ix2 = Add $ix M_SERVERS
+  $ix3 = Add $ix2 1
+  %o = RegionLoad i64x1 5 $ix2
+  %l = RegionLoad i64x1 5 $ix3
+  %pos = Call 19(%pos, K_SERVER_PFX.off, K_SERVER_PFX.len)
+  %pos = Call 20(%pos, %o, %l, 1)
+  $sbad = CmpLt %pos 0
+  If $sbad
+    RegionStore i64x1 5 M_ERR_LEN 0
+    _ = Call 12(2, K_M_LINEBREAK.off, K_M_LINEBREAK.len)
+  End
+  %pos = Call 19(%pos, K_SERVER_SFX.off, K_SERVER_SFX.len)
+  %i = Add %i 1
+  Br 0
+End
+End
+End %pos
+
+# func 22: write_file(poff, plen, len) -> 0; writes openapi.out[0..len) to the file named by
+# cli.buf[poff..poff+plen) (create/truncate, mode 0644). Exits with code 1 on failure.
+Func 22
+local %poff = 0
+local %plen = 1
+local %len = 2
+local %fd = 3
+RegionStore i64x1 5 M_ERR_OFF %poff
+RegionStore i64x1 5 M_ERR_LEN %plen
+$at = ConstI64 AT_FDCWD
+$fl = ConstI64 O_WRITE_CREATE_TRUNC
+$md = ConstI64 FILE_MODE
+CallArg %poff %plen $fl $md
+%fd = SysOpenAt $at 4
+$oerr = CmpLt %fd 0
+If $oerr
+  _ = Call 12(1, K_M_OUT_OPEN.off, K_M_OUT_OPEN.len)
+End
+$wr = Call 10(%fd, %len)
+$werr = CmpLt $wr 0
+If $werr
+  _ = SysClose %fd
+  _ = Call 12(1, K_M_OUT_WRITE.off, K_M_OUT_WRITE.len)
+End
+$cl = SysClose %fd
+$cerr = CmpLt $cl 0
+If $cerr
+  _ = Call 12(1, K_M_OUT_WRITE.off, K_M_OUT_WRITE.len)
+End
+End 0
+
+# func 23: err_name(fd, n) -> 0 or -1; writes the symbolic name of openapi error code -n to `fd`
+Func 23
+local %fd = 0
+local %n = 1
+$n1 = CmpEq %n 1
+If $n1
+  $r1 = Call 8(%fd, K_E1.off, K_E1.len)
+  Return $r1
+End
+$n2 = CmpEq %n 2
+If $n2
+  $r2 = Call 8(%fd, K_E2.off, K_E2.len)
+  Return $r2
+End
+$n3 = CmpEq %n 3
+If $n3
+  $r3 = Call 8(%fd, K_E3.off, K_E3.len)
+  Return $r3
+End
+$n4 = CmpEq %n 4
+If $n4
+  $r4 = Call 8(%fd, K_E4.off, K_E4.len)
+  Return $r4
+End
+$n5 = CmpEq %n 5
+If $n5
+  $r5 = Call 8(%fd, K_E5.off, K_E5.len)
+  Return $r5
+End
+$n6 = CmpEq %n 6
+If $n6
+  $r6 = Call 8(%fd, K_E6.off, K_E6.len)
+  Return $r6
+End
+$n7 = CmpEq %n 7
+If $n7
+  $r7 = Call 8(%fd, K_E7.off, K_E7.len)
+  Return $r7
+End
+$n8 = CmpEq %n 8
+If $n8
+  $r8 = Call 8(%fd, K_E8.off, K_E8.len)
+  Return $r8
+End
+$n9 = CmpEq %n 9
+If $n9
+  $r9 = Call 8(%fd, K_E9.off, K_E9.len)
+  Return $r9
+End
+$n10 = CmpEq %n 10
+If $n10
+  $r10 = Call 8(%fd, K_E10.off, K_E10.len)
+  Return $r10
+End
+$n11 = CmpEq %n 11
+If $n11
+  $r11 = Call 8(%fd, K_E11.off, K_E11.len)
+  Return $r11
+End
+$n12 = CmpEq %n 12
+If $n12
+  $r12 = Call 8(%fd, K_E12.off, K_E12.len)
+  Return $r12
+End
+$n13 = CmpEq %n 13
+If $n13
+  $r13 = Call 8(%fd, K_E13.off, K_E13.len)
+  Return $r13
+End
+$ro = Call 8(%fd, K_E_OTHER.off, K_E_OTHER.len)
+End $ro
+
+# func 24: report(rc, file) -> never returns; prints
+#   `rul-openapi: <file>:<line>: <NAME> (-<code>)` (file >= 0) or `rul-openapi: <NAME> (-<code>)`
+# to stderr and exits with code 1.
+Func 24
+local %rc = 0
+local %file = 1
+local %poff = 2
+local %plen = 3
+local %line = 4
+local %n = 5
+%n = Sub 0 %rc
+_ = Call 8(2, K_PFX.off, K_PFX.len)
+$hf = CmpGt %file -1
+If $hf
+  $ix = Mul %file 2
+  $ix2 = Add $ix M_FILES
+  $ix3 = Add $ix2 1
+  %poff = RegionLoad i64x1 5 $ix2
+  %plen = RegionLoad i64x1 5 $ix3
+  _ = Call 9(2, %poff, %plen)
+  %line = Call 5()
+  $hl = CmpGt %line 0
+  If $hl
+    _ = Call 8(2, K_COL1.off, K_COL1.len)
+    _ = Call 11(2, %line)
+  End
+  _ = Call 8(2, K_COLON.off, K_COLON.len)
+End
+_ = Call 23(2, %n)
+_ = Call 8(2, K_OPEN_PAREN.off, K_OPEN_PAREN.len)
+_ = Call 8(2, K_MINUS.off, K_MINUS.len)
+_ = Call 11(2, %n)
+_ = Call 8(2, K_CLOSE_PAREN.off, K_CLOSE_PAREN.len)
+_ = Call 8(2, K_NL.off, K_NL.len)
+_ = SysExit 1
+End 0
+
+# func 25: render_docs() -> 0; builds the docs page from cli.meta flags and writes --docs-out
+Func 25
+local %pos = 0
+local %so = 1
+local %sl = 2
+local %tl = 3
+local %rc = 4
+local %n = 5
+_ = Call 17(CLI_ARG_LIM)
+%sl = RegionLoad i64x1 5 M_SPEC_LEN
+$hs = CmpGt %sl -1
+If $hs
+  %so = RegionLoad i64x1 5 M_SPEC_OFF
+  %pos = Call 20(0, %so, %sl, 0)
+Else
+  %sl = K_DEF_SPEC.len
+  %pos = Call 19(0, K_DEF_SPEC.off, K_DEF_SPEC.len)
+End
+%tl = RegionLoad i64x1 5 M_TITLE_LEN
+$ht = CmpGt %tl -1
+If $ht
+  %so = RegionLoad i64x1 5 M_TITLE_OFF
+  %pos = Call 20(%pos, %so, %tl, 0)
+Else
+  %tl = K_DEF_TITLE.len
+  %pos = Call 19(%pos, K_DEF_TITLE.off, K_DEF_TITLE.len)
+End
+$mode = RegionLoad i64x1 5 M_DOCS_MODE
+%rc = Call 6($mode)
+$mbad = CmpLt %rc 0
+If $mbad
+  _ = Call 24(%rc, -1)
+End
+$to = Add 0 %sl
+%rc = Call 7(0, %sl, $to, %tl)
+$rbad = CmpLt %rc 0
+If $rbad
+  _ = Call 24(%rc, -1)
+End
+%n = Call 4()
+$dof = RegionLoad i64x1 5 M_DOCS_OFF
+$dol = RegionLoad i64x1 5 M_DOCS_LEN
+_ = Call 22($dof, $dol, %n)
+End 0
+
+# func 26: rul_openapi_cli::main() -> 0
+Func rul_openapi_cli::main
+local %i = 0
+local %nf = 1
+local %n = 2
+local %rc = 3
+local %len = 4
+RegionNew u8x1 4 CLI_BUF_BYTES
+RegionNew i64x1 5 CLI_META_WORDS
+_ = Call 16()
+%rc = Call 0()
+$ierr = CmpLt %rc 0
+If $ierr
+  RegionStore i64x1 5 M_ERR_LEN 0
+  _ = Call 12(1, K_M_INTERNAL.off, K_M_INTERNAL.len)
+End
+%rc = Call 1()
+$berr = CmpLt %rc 0
+If $berr
+  RegionStore i64x1 5 M_ERR_LEN 0
+  _ = Call 12(1, K_M_INTERNAL.off, K_M_INTERNAL.len)
+End
+%nf = RegionLoad i64x1 5 M_N_FILES
+%i = 0
+Block
+Loop
+  $lt = CmpLt %i %nf
+  $nd = MaskNot $lt
+  BrIf $nd 1
+  %n = Call 18(%i)
+  $has = CmpGt %n 0
+  If $has
+    %rc = Call 2(0, %n)
+    $serr = CmpLt %rc 0
+    If $serr
+      _ = Call 24(%rc, %i)
+    End
+  End
+  %i = Add %i 1
+  Br 0
+End
+End
+%len = Call 21()
+$hso = CmpGt %len 0
+If $hso
+  %rc = Call 2(0, %len)
+  $oerr = CmpLt %rc 0
+  If $oerr
+    _ = Call 24(%rc, -1)
+  End
+End
+%rc = Call 3()
+$ferr = CmpLt %rc 0
+If $ferr
+  _ = Call 24(%rc, -1)
+End
+%len = Call 4()
+$ol = RegionLoad i64x1 5 M_OUT_LEN
+$to_file = CmpGt $ol -1
+If $to_file
+  $oo = RegionLoad i64x1 5 M_OUT_OFF
+  _ = Call 22($oo, $ol, %len)
+Else
+  $wr = Call 10(1, %len)
+  $werr = CmpLt $wr 0
+  If $werr
+    RegionStore i64x1 5 M_ERR_LEN 0
+    _ = Call 12(1, K_M_OUT_WRITE.off, K_M_OUT_WRITE.len)
+  End
+End
+$dl = RegionLoad i64x1 5 M_DOCS_LEN
+$want_docs = CmpGt $dl -1
+If $want_docs
+  _ = Call 25()
+End
+_ = SysExit 0
+End 0
