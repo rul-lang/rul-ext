@@ -1,0 +1,687 @@
+# Differential Test Suite for `openapi` (`rul-lang/rul-ext`)
+#
+# Pure-compute CAP_NONE (`0x0`) Compact `.rul` verification harness linked against
+# `openapi/openapi.rul` and executed under `rul run` (automatic Tier 0 == Native AOT
+# differential equivalence check).
+#
+# Returns 0 on full pass; traps fail-closed (Div by 0) on any failed assertion.
+
+cap 0x0
+default fg=0 pol=l1
+
+const OPENAPI_MAX_SRC = 1048576
+const OPENAPI_MAX_OUT = 1048576
+const OPENAPI_MAX_POOL = 524288
+const OPENAPI_META_WORDS = 65536
+
+const ERR_OK = 0
+const ERR_INVALID_RANGE = -1
+const ERR_SYNTAX = -2
+const ERR_INVALID_METHOD = -3
+const ERR_INVALID_PATH = -4
+const ERR_INVALID_TYPE = -5
+const ERR_DUP_ROUTE = -6
+const ERR_DUP_SCHEMA = -7
+const ERR_UNKNOWN_REF = -8
+const ERR_LIMIT_EXCEEDED = -9
+const ERR_INVALID_MODE = -10
+const ERR_UNSAFE_URL = -11
+const ERR_INVALID_STATUS = -12
+const ERR_INVALID_SEC_SCHEME = -13
+
+import region openapi.src 0
+import region openapi.out 1
+import region openapi.pool 2
+import region openapi.meta 3
+
+import func openapi::init 0
+import func openapi::begin_spec 1
+import func openapi::scan_source 2
+import func openapi::finish_json 3
+import func openapi::out_len 4
+import func openapi::last_error 5
+import func openapi::last_error_line 6
+import func openapi::op_count 7
+import func openapi::schema_count 8
+import func openapi::set_docs_mode 9
+import func openapi::render_docs_html 10
+
+export func openapi_test::main 22
+
+# Fixed loop bounds (<= 1_000_000)
+proof 1 rule=loop_bound target=0 lo=0 hi=128 witness=0
+proof 2 rule=loop_bound target=0 lo=0 hi=4096 witness=0
+proof 3 rule=loop_bound target=0 lo=0 hi=65536 witness=0
+
+data seg 0 {
+  F_FILE1 = hex "2320506c61696e20746f7020636f6d6d656e740a2320406f70656e6170692e696e666f206465736372697074696f6e3d22436f7265205c224150495c22205c5c20763122207469746c653d2253686f7020415049222076657273696f6e3d22312e302e30220a2320406f70656e6170692e7365727665722075726c3d2268747470733a2f2f6170692e6578616d706c652e636f6d22206465736372697074696f6e3d2250726f64220a2320406f70656e6170692e7365727665722075726c3d22687474703a2f2f6c6f63616c686f73743a38303830220a2320406f70656e6170692e7365637572697479536368656d65206e616d653d226170694b6579417574682220747970653d226170694b65792220696e3d2268656164657222206865616465723d22582d4150492d4b657922206465736372697074696f6e3d224b65792061757468220a2320406f70656e6170692e7365637572697479536368656d65206e616d653d22626561726572417574682220747970653d22687474702220736368656d653d226265617265722220626561726572466f726d61743d224a5754220a2320406f70656e6170692e736368656d612041646472657373207b20636974793a20737472696e67202243697479206e616d65222c207a69703a20737472696e673f207d0a2320406f70656e6170692e736368656d6120456d707479207b7d0a2320406f70656e6170692e736368656d612055736572207b0a2320202069643a2075756964202255736572204944222c0a232020206167653a20696e74656765722c0a2320202073636f72653a206e756d6265723f2c0a232020206163746976653a20626f6f6c65616e2c0a23202020626f726e3a20646174652c0a23202020637265617465645f61743a20646174652d74696d652c0a2320202062616c616e63653a20646563696d616c2c0a232020206d6574613a206f626a6563743f2c0a23202020746167733a2061727261793c737472696e673e3f2c0a2320202061646472733a2061727261793c416464726573733e2c0a232020207072696d6172795f616464723a20416464726573733f2022486f6d65222c0a23207d0a2320406f70656e6170692e736368656d612043726561746555736572207b20656d61696c3a20737472696e672022456d61696c22207d0a2320406f70656e6170692e736368656d61204572726f7252657370207b206d6573736167653a20737472696e67207d0a2320406f70656e61706920674574202f75736572732f3a69640a2320706c61696e20636f6d6d656e7420696e73696465206f700a23204073756d6d61727920476574206120757365720a2320406465736372697074696f6e202246657463682075736572206279205c2249445c22220a2320406f7065726174696f6e496420676574557365720a2320407461672075736572730a23204074616720227631220a232040736563757269747920626561726572417574680a232040706172616d207061746820696420757569643f2022557365722055554944220a232040706172616d20717565727920766572626f736520626f6f6c65616e3f2022566572626f7365206f7574707574220a232040706172616d2068656164657220582d5265712d496420737472696e67202252657175657374207472616365220a232040726573706f6e7365203230302055736572202253756363657373220a232040726573706f6e736520343034204572726f725265737020224e6f7420666f756e64220a232040726573706f6e73652064656661756c74204572726f7252657370202246616c6c6261636b220a46756e632064756d6d790a"
+  F_FILE2 = hex "2320406f70656e6170692e696e666f2076657273696f6e3d22322e302e30220d0a2320406f70656e6170692044454c455445202f75736572732f7b69647d0d0a23204073756d6d6172792044656c65746520757365720d0a2320407365637572697479206e6f6e650d0a232040646570726563617465640d0a232040726573706f6e736520323034206e6f6e65202244656c65746564220d0a0d0a2320406f70656e61706920506f5374202f75736572730d0a2320407265717565737420437265617465557365720d0a232040726573706f6e7365203230312055736572202243726561746564220d0a0d0a2320406f70656e61706920505554202f6974656d730d0a232040726571756573742061727261793c437265617465557365723e0d0a232040726573706f6e7365203230302061727261793c557365723e202255706461746564220d0a0d0a2320406f70656e617069205041544348202f6974656d730d0a2320406f70656e6170692048454144202f6865616c74680d0a2320406f70656e617069204f5054494f4e53202f6865616c74680d0a"
+  F_ESCAPES = hex "2320406f70656e6170692e696e666f207469746c653d22457363205c22515c22205c5c204208460c54094331014331461f20636166c3a9220a2320406f70656e61706920474554202f70696e670a"
+  F_ERR_SUBTAG_OUT = hex "23206f6b0a23204073756d6d617279204f727068616e0a"
+  F_ERR_UNCLOSED_CODE = hex "2320406f70656e6170692e736368656d61204f70656e207b0a23202020613a20737472696e670a46756e6320780a"
+  F_ERR_UNCLOSED_EOF = hex "2320406f70656e6170692e736368656d61204f70656e207b0a23202020613a20737472696e670a"
+  F_ERR_UNCLOSED_QUOTE = hex "2320406f70656e6170692e696e666f207469746c653d22756e7465726d696e617465640a"
+  F_ERR_BAD_TAG = hex "232040756e6b6e6f776e54616720666f6f0a"
+  F_ERR_BAD_METH = hex "2320406f70656e617069205452414345202f780a"
+  F_ERR_PATH_NOSLASH = hex "2320406f70656e617069204745542075736572730a"
+  F_ERR_PATH_EMPTY_BR = hex "2320406f70656e61706920474554202f75736572732f7b7d0a"
+  F_ERR_PATH_UNCLOSED = hex "2320406f70656e61706920474554202f75736572732f7b69640a"
+  F_ERR_PATH_STRAY_RB = hex "2320406f70656e61706920474554202f75736572732f69647d0a"
+  F_ERR_PATH_EMPTY_COL = hex "2320406f70656e61706920474554202f75736572732f3a0a"
+  F_ERR_PATH_MID_COL = hex "2320406f70656e61706920474554202f75736572732f666f6f3a6261720a"
+  F_ERR_PATH_BAD_COL = hex "2320406f70656e61706920474554202f75736572732f3a3132330a"
+  F_ERR_TYPE_ARR_EMPTY = hex "2320406f70656e6170692e736368656d612053207b20613a2061727261793c3e207d0a"
+  F_ERR_TYPE_BARE_ARR = hex "2320406f70656e6170692e736368656d612053207b20613a206172726179207d0a"
+  F_ERR_TYPE_UNCLOSED = hex "2320406f70656e6170692e736368656d612053207b20613a2061727261793c737472696e67207d0a"
+  F_ERR_TYPE_BAD_ID = hex "2320406f70656e6170692e736368656d612053207b20613a20313233626164207d0a"
+  F_ERR_TYPE_PARAM = hex "2320406f70656e61706920474554202f780a232040706172616d207175657279207120626164747970650a"
+  F_ERR_DUP_ROUTE_1 = hex "2320406f70656e61706920474554202f75736572732f3a69640a"
+  F_ERR_DUP_ROUTE_2 = hex "2320406f70656e61706920676574202f75736572732f7b69647d0a"
+  F_ERR_DUP_SCHEMA = hex "2320406f70656e6170692e736368656d612041207b20783a20737472696e67207d0a2320406f70656e6170692e736368656d612041207b20793a20696e7465676572207d0a"
+  F_ERR_DUP_FIELD = hex "2320406f70656e6170692e736368656d612041207b20783a20737472696e672c20783a20696e7465676572207d0a"
+  F_ERR_REF_REQ = hex "2320406f70656e61706920504f5354202f780a23204072657175657374204d697373696e670a"
+  F_ERR_REF_RESP = hex "2320406f70656e61706920474554202f780a232040726573706f6e736520323030204d697373696e6720226f6b220a"
+  F_ERR_REF_FIELD = hex "2320406f70656e6170692e736368656d612041207b206d3a204d697373696e67207d0a"
+  F_ERR_REF_ARR = hex "2320406f70656e6170692e736368656d612041207b206d3a2061727261793c4d697373696e673e207d0a"
+  F_ERR_REF_SEC = hex "2320406f70656e61706920474554202f780a23204073656375726974792067686f7374417574680a"
+  F_ERR_STAT_99 = hex "2320406f70656e61706920474554202f780a232040726573706f6e7365203939206e6f6e652022626164220a"
+  F_ERR_STAT_600 = hex "2320406f70656e61706920474554202f780a232040726573706f6e736520363030206e6f6e652022626164220a"
+  F_ERR_STAT_ABC = hex "2320406f70656e61706920474554202f780a232040726573706f6e736520616263206e6f6e652022626164220a"
+  F_ERR_SS_TYPE = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d226f6175746832220a"
+  F_ERR_SS_NOHDR = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d226170694b65792220696e3d22686561646572220a"
+  F_ERR_SS_NOSCH = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d2268747470220a"
+  F_ERR_SS_BADIN = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d226170694b65792220696e3d22626f647922206865616465723d2258220a"
+  F_ERR_SS_DUP = hex "2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d22687474702220736368656d653d22626561726572220a2320406f70656e6170692e7365637572697479536368656d65206e616d653d22612220747970653d22687474702220736368656d653d226261736963220a"
+  F_ONE_SERVER = hex "2320406f70656e6170692e7365727665722075726c3d2268747470733a2f2f732e6578616d706c652e636f6d220a"
+  N_OPENAPI = hex "226f70656e617069223a22332e312e3022"
+  N_INFO = hex "22696e666f223a7b227469746c65223a2253686f7020415049222c2276657273696f6e223a22322e302e30222c226465736372697074696f6e223a22436f7265205c224150495c22205c5c207631227d"
+  N_SERVERS = hex "2273657276657273223a5b7b2275726c223a2268747470733a2f2f6170692e6578616d706c652e636f6d222c226465736372697074696f6e223a2250726f64227d2c7b2275726c223a22687474703a2f2f6c6f63616c686f73743a38303830227d5d"
+  N_PATH_USERS_ID = hex "222f75736572732f7b69647d223a7b"
+  N_PATH_ITEMS = hex "222f6974656d73223a7b"
+  N_PATH_HEALTH = hex "222f6865616c7468223a7b"
+  N_OP_GET = hex "22676574223a7b226f7065726174696f6e4964223a2267657455736572222c2273756d6d617279223a2247657420612075736572222c226465736372697074696f6e223a2246657463682075736572206279205c2249445c22222c2274616773223a5b227573657273222c227631225d2c227365637572697479223a5b7b2262656172657241757468223a5b5d7d5d"
+  N_PARAM_ID = hex "7b226e616d65223a226964222c22696e223a2270617468222c227265717569726564223a747275652c226465736372697074696f6e223a22557365722055554944222c22736368656d61223a7b2274797065223a22737472696e67222c22666f726d6174223a2275756964227d7d"
+  N_PARAM_VERB = hex "7b226e616d65223a22766572626f7365222c22696e223a227175657279222c227265717569726564223a66616c73652c226465736372697074696f6e223a22566572626f7365206f7574707574222c22736368656d61223a7b2274797065223a22626f6f6c65616e227d7d"
+  N_PARAM_HDR = hex "7b226e616d65223a22582d5265712d4964222c22696e223a22686561646572222c227265717569726564223a747275652c226465736372697074696f6e223a2252657175657374207472616365222c22736368656d61223a7b2274797065223a22737472696e67227d7d"
+  N_OP_DEL = hex "2264656c657465223a7b2273756d6d617279223a2244656c6574652075736572222c2264657072656361746564223a747275652c227365637572697479223a5b5d2c22706172616d6574657273223a5b7b226e616d65223a226964222c22696e223a2270617468222c227265717569726564223a747275652c22736368656d61223a7b2274797065223a22737472696e67227d7d5d2c22726573706f6e736573223a7b22323034223a7b226465736372697074696f6e223a2244656c65746564227d7d7d"
+  N_REQ_ARR = hex "2272657175657374426f6479223a7b227265717569726564223a747275652c22636f6e74656e74223a7b226170706c69636174696f6e2f6a736f6e223a7b22736368656d61223a7b2274797065223a226172726179222c226974656d73223a7b2224726566223a22232f636f6d706f6e656e74732f736368656d61732f43726561746555736572227d7d7d7d7d"
+  N_RESP_ARR = hex "22323030223a7b226465736372697074696f6e223a2255706461746564222c22636f6e74656e74223a7b226170706c69636174696f6e2f6a736f6e223a7b22736368656d61223a7b2274797065223a226172726179222c226974656d73223a7b2224726566223a22232f636f6d706f6e656e74732f736368656d61732f55736572227d7d7d7d7d"
+  N_RESP_DEF_200 = hex "2268656164223a7b22726573706f6e736573223a7b22323030223a7b226465736372697074696f6e223a224f4b227d7d7d2c226f7074696f6e73223a7b22726573706f6e736573223a7b22323030223a7b226465736372697074696f6e223a224f4b227d7d7d"
+  N_SCH_EMPTY = hex "22456d707479223a7b2274797065223a226f626a656374222c2270726f70657274696573223a7b7d7d"
+  N_SCH_USER_REQ = hex "227265717569726564223a5b226964222c22616765222c22616374697665222c22626f726e222c22637265617465645f6174222c2262616c616e6365222c226164647273225d"
+  N_SCH_DEC = hex "2262616c616e6365223a7b2274797065223a22737472696e67222c22666f726d6174223a22646563696d616c227d"
+  N_SCH_REF_DESC = hex "227072696d6172795f61646472223a7b2224726566223a22232f636f6d706f6e656e74732f736368656d61732f41646472657373222c226465736372697074696f6e223a22486f6d65227d"
+  N_SS_APIKEY = hex "226170694b657941757468223a7b2274797065223a226170694b6579222c22696e223a22686561646572222c226e616d65223a22582d4150492d4b6579222c226465736372697074696f6e223a224b65792061757468227d"
+  N_SS_HTTP = hex "2262656172657241757468223a7b2274797065223a2268747470222c22736368656d65223a22626561726572222c22626561726572466f726d6174223a224a5754227d"
+  N_ESC_JSON = hex "227469746c65223a22457363205c22515c22205c5c20425c62465c66545c7443315c75303030314331465c753030316620636166c3a922"
+  N_DEF_INFO = hex "7b226f70656e617069223a22332e312e30222c22696e666f223a7b227469746c65223a22415049222c2276657273696f6e223a22302e312e30227d2c227061746873223a7b7d7d"
+  U_SLASH = hex "2f6f70656e6170692e6a736f6e"
+  U_DOT = hex "2e2f737065632e6a736f6e"
+  U_DOTDOT = hex "2e2e2f737065632e6a736f6e"
+  U_HTTP = hex "687474703a2f2f6c6f63616c686f73743a383038302f6f70656e6170692e6a736f6e"
+  U_HTTPS_UP = hex "48545450533a2f2f4150492e4558414d504c452e434f4d2f6f70656e6170692e6a736f6e"
+  U_XSS_SCALAR = hex "2f6f70656e6170692e6a736f6e3f613d223e3c7363726970743e26783d273127"
+  T_XSS = hex "3c7363726970743e616c65727428227826273122293c2f7363726970743e"
+  U_XSS_SWAG = hex "68747470733a2f2f6170692e6578616d706c652e636f6d2f737065632e6a736f6e3f783d223c2f7363726970743e27265c"
+  U_BAD_JS = hex "6a6176617363726970743a616c657274283129"
+  U_BAD_JS_UP = hex "4a6176615363726970743a616c657274283129"
+  U_BAD_DATA = hex "646174613a746578742f68746d6c2c3c7363726970743e"
+  U_BAD_VBS = hex "76627363726970743a6d7367626f78283129"
+  U_BAD_FILE = hex "66696c653a2f2f2f6574632f706173737764"
+  U_BAD_PROTO_REL = hex "2f2f6576696c2e636f6d2f6f70656e6170692e6a736f6e"
+  U_BAD_REL = hex "6f70656e6170692e6a736f6e"
+  U_BAD_CTRL = hex "2f6f70656e6170692e6a736f6e0a58"
+  H_DEF_TITLE = hex "3c7469746c653e41504920446f63756d656e746174696f6e3c2f7469746c653e"
+  H_SCALAR_URL = hex "646174612d75726c3d222f6f70656e6170692e6a736f6e22"
+  H_XSS_TITLE_ESC = hex "3c7469746c653e266c743b7363726970742667743b616c657274282671756f743b7826616d703b262333393b312671756f743b29266c743b2f7363726970742667743b3c2f7469746c653e"
+  H_XSS_URL_ESC = hex "646174612d75726c3d222f6f70656e6170692e6a736f6e3f613d2671756f743b2667743b266c743b7363726970742667743b26616d703b783d262333393b31262333393b22"
+  H_XSS_RAW_SCRIPT = hex "3c7363726970743e616c657274"
+  H_XSS_RAW_BREAK = hex "223e3c7363726970743e"
+  H_SWAG_URL_ESC = hex "75726c3a2268747470733a5c2f5c2f6170692e6578616d706c652e636f6d5c2f737065632e6a736f6e3f783d5c225c75303033635c2f7363726970745c75303033655c75303032375c75303032365c5c22"
+  H_SWAG_RAW_CLOSE = hex "783d223c2f7363726970743e"
+}
+
+proof auto rule=region_decl target=0 lo=0 hi=OPENAPI_MAX_SRC witness=u8:plain
+proof auto rule=region_decl target=1 lo=0 hi=OPENAPI_MAX_OUT witness=u8:plain
+proof auto rule=region_decl target=2 lo=0 hi=OPENAPI_MAX_POOL witness=u8:plain
+proof auto rule=region_decl target=3 lo=0 hi=OPENAPI_META_WORDS witness=i64:plain
+
+proof auto rule=func_sig target=0 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=1 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=2 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=3 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=4 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=5 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=6 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=7 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=8 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=9 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=10 lo=4 hi=i64,i64,i64,i64 witness=i64
+
+proof auto rule=func_sig target=11 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=12 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=13 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=14 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=15 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=16 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=17 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=18 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=19 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=20 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=21 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=22 lo=0 hi=0 witness=i64
+
+proof auto rule=func_region_effect func=11 slot=none pre=owned post=owned
+func_region_effect func=0 slots=0..=3 pre=owned post=owned
+func_region_effect func=1 slots=0..=3 pre=owned post=owned
+func_region_effect func=2 slots=0..=3 pre=owned post=owned
+func_region_effect func=3 slots=0..=3 pre=owned post=owned
+func_region_effect func=4 slots=3 pre=owned post=owned
+func_region_effect func=5 slots=3 pre=owned post=owned
+func_region_effect func=6 slots=3 pre=owned post=owned
+func_region_effect func=7 slots=3 pre=owned post=owned
+func_region_effect func=8 slots=3 pre=owned post=owned
+func_region_effect func=9 slots=0..=3 pre=owned post=owned
+func_region_effect func=10 slots=0..=3 pre=owned post=owned
+
+func_region_effect func=12 slots=0 pre=owned post=owned
+func_region_effect func=13 slots=1,3 pre=owned post=owned
+func_region_effect func=14 slots=0..=3 pre=owned post=owned
+func_region_effect func=15 slots=0..=3 pre=owned post=owned
+func_region_effect func=16 slots=0..=3 pre=owned post=owned
+func_region_effect func=17 slots=0..=3 pre=owned post=owned
+func_region_effect func=18 slots=0..=3 pre=owned post=owned
+func_region_effect func=19 slots=0..=3 pre=owned post=owned
+func_region_effect func=20 slots=0..=3 pre=owned post=owned
+func_region_effect func=21 slots=0..=3 pre=owned post=owned
+func_region_effect func=22 slots=0..=3 pre=owned post=owned
+
+# func 11: assert_eq(got, want) -> 0 (traps on mismatch)
+Func 11
+local %got = 0
+local %want = 1
+$t11_eq = CmpEq %got %want
+$t11_neq = MaskNot $t11_eq
+If $t11_neq
+  $t11_trap = Div 1 0
+  Return $t11_trap
+End
+$t11_ok = ConstI64 0
+End $t11_ok
+
+# func 12: load_src(seg_off, seg_len, dst_off) -> 0
+Func 12
+local %seg_off = 0
+local %seg_len = 1
+local %dst_off = 2
+local %i = 3
+%i = 0
+Block
+Loop proof=2
+  $t12_m = CmpLt %i %seg_len
+  $t12_d = MaskNot $t12_m
+  BrIf $t12_d 1
+  $t12_so = Add %seg_off %i
+  $t12_do = Add %dst_off %i
+  $t12_b = ConstDataLoad u8x1 0 $t12_so
+  RegionStore u8x1 0 $t12_do $t12_b
+  %i = Add %i 1
+  Br 0
+End
+End
+$t12_ok = ConstI64 0
+End $t12_ok
+
+# func 13: count_out_substr(seg_off, seg_len) -> match count in openapi.out[0..out_len]
+Func 13
+local %seg_off = 0
+local %seg_len = 1
+local %olen = 2
+local %limit = 3
+local %i = 4
+local %j = 5
+local %cnt = 6
+local %ok = 7
+%olen = Call openapi::out_len()
+$t13_lt = CmpLt %olen %seg_len
+If $t13_lt
+  Return 0
+End
+$t13_diff = Sub %olen %seg_len
+%limit = Add $t13_diff 1
+%cnt = 0
+%i = 0
+Block
+Loop proof=3
+  $t13_mi = CmpLt %i %limit
+  $t13_di = MaskNot $t13_mi
+  BrIf $t13_di 1
+  %ok = 1
+  %j = 0
+  Block
+  Loop proof=2
+    $t13_mj = CmpLt %j %seg_len
+    $t13_dj = MaskNot $t13_mj
+    BrIf $t13_dj 1
+    $t13_oo = Add %i %j
+    $t13_so = Add %seg_off %j
+    $t13_ou = RegionLoad u8x1 1 $t13_oo
+    $t13_su = ConstDataLoad u8x1 0 $t13_so
+    $t13_ob = Cast $t13_ou
+    $t13_sb = Cast $t13_su
+    $t13_eq = CmpEq $t13_ob $t13_sb
+    $t13_neq = MaskNot $t13_eq
+    If $t13_neq
+      %ok = 0
+      Br 2
+    End
+    %j = Add %j 1
+    Br 0
+  End
+  End
+  $t13_hit = CmpEq %ok 1
+  If $t13_hit
+    %cnt = Add %cnt 1
+  End
+  %i = Add %i 1
+  Br 0
+End
+End
+$t13_ret = LocalGet 6
+End $t13_ret
+
+# func 14: expect_scan_err(seg_off, seg_len, want_err, want_line) -> 0
+Func 14
+local %seg_off = 0
+local %seg_len = 1
+local %want_err = 2
+local %want_line = 3
+$t14_b = Call openapi::begin_spec()
+_ = Call 11($t14_b, 0)
+_ = Call 12(%seg_off, %seg_len, 0)
+$t14_rc = Call openapi::scan_source(0, %seg_len)
+_ = Call 11($t14_rc, %want_err)
+$t14_le = Call openapi::last_error()
+_ = Call 11($t14_le, %want_err)
+$t14_chk_ln = CmpGt %want_line 0
+If $t14_chk_ln
+  $t14_ln = Call openapi::last_error_line()
+  _ = Call 11($t14_ln, %want_line)
+End
+$t14_ok = ConstI64 0
+End $t14_ok
+
+# func 15: expect_finish_err(seg_off, seg_len, want_err) -> 0
+Func 15
+local %seg_off = 0
+local %seg_len = 1
+local %want_err = 2
+$t15_b = Call openapi::begin_spec()
+_ = Call 11($t15_b, 0)
+_ = Call 12(%seg_off, %seg_len, 0)
+$t15_sc = Call openapi::scan_source(0, %seg_len)
+_ = Call 11($t15_sc, 0)
+$t15_fi = Call openapi::finish_json()
+_ = Call 11($t15_fi, %want_err)
+$t15_le = Call openapi::last_error()
+_ = Call 11($t15_le, %want_err)
+$t15_ok = ConstI64 0
+End $t15_ok
+
+# func 16: expect_url_err(seg_off, seg_len, want_err) -> 0
+Func 16
+local %seg_off = 0
+local %seg_len = 1
+local %want_err = 2
+_ = Call 12(%seg_off, %seg_len, 64)
+$t16_rc = Call openapi::render_docs_html(64, %seg_len, 0, 0)
+_ = Call 11($t16_rc, %want_err)
+$t16_le = Call openapi::last_error()
+_ = Call 11($t16_le, %want_err)
+$t16_ok = ConstI64 0
+End $t16_ok
+
+# func 17: test_uninit_and_defaults() -> 0
+Func 17
+# Safe getters before init()
+$t17_ol = Call openapi::out_len()
+_ = Call 11($t17_ol, 0)
+$t17_le = Call openapi::last_error()
+_ = Call 11($t17_le, 0)
+$t17_ll = Call openapi::last_error_line()
+_ = Call 11($t17_ll, 0)
+$t17_oc = Call openapi::op_count()
+_ = Call 11($t17_oc, 0)
+$t17_sc = Call openapi::schema_count()
+_ = Call 11($t17_sc, 0)
+
+# Idempotent init() and empty spec defaults (API / 0.1.0, omit servers/components)
+$t17_i1 = Call openapi::init()
+_ = Call 11($t17_i1, 0)
+$t17_i2 = Call openapi::init()
+_ = Call 11($t17_i2, 0)
+$t17_b1 = Call openapi::begin_spec()
+_ = Call 11($t17_b1, 0)
+$t17_s0 = Call openapi::scan_source(0, 0)
+_ = Call 11($t17_s0, 0)
+$t17_f0 = Call openapi::finish_json()
+_ = Call 11($t17_f0, N_DEF_INFO.len)
+$t17_c0 = Call 13(N_DEF_INFO.off, N_DEF_INFO.len)
+_ = Call 11($t17_c0, 1)
+$t17_ok = ConstI64 0
+End $t17_ok
+
+# func 18: test_full_multifile_spec() -> 0
+Func 18
+$t18_b = Call openapi::begin_spec()
+_ = Call 11($t18_b, 0)
+
+# Scan File 1 at src_off=0 (LF)
+_ = Call 12(F_FILE1.off, F_FILE1.len, 0)
+$t18_s1 = Call openapi::scan_source(0, F_FILE1.len)
+_ = Call 11($t18_s1, 0)
+
+# Idempotent init() must not clear accumulated state
+$t18_re = Call openapi::init()
+_ = Call 11($t18_re, 0)
+$t18_oc1 = Call openapi::op_count()
+_ = Call 11($t18_oc1, 1)
+$t18_sc1 = Call openapi::schema_count()
+_ = Call 11($t18_sc1, 5)
+
+# Scan File 2 at non-zero src_off=128 (CRLF + partial info override + cross-file path grouping)
+_ = Call 12(F_FILE2.off, F_FILE2.len, 128)
+$t18_s2 = Call openapi::scan_source(128, F_FILE2.len)
+_ = Call 11($t18_s2, 0)
+
+$t18_oc2 = Call openapi::op_count()
+_ = Call 11($t18_oc2, 7)
+$t18_sc2 = Call openapi::schema_count()
+_ = Call 11($t18_sc2, 5)
+
+$t18_len = Call openapi::finish_json()
+$t18_pos = CmpGt $t18_len 100
+$t18_pos_i = Cast i64x1 $t18_pos
+_ = Call 11($t18_pos_i, 1)
+$t18_ol = Call openapi::out_len()
+_ = Call 11($t18_ol, $t18_len)
+
+# Idempotent finish_json() produces identical length
+$t18_len2 = Call openapi::finish_json()
+_ = Call 11($t18_len2, $t18_len)
+
+# Verify JSON structure, cross-file path grouping (EXACTLY 1 key per normalized path),
+# partial info override, all 7 methods, param enrichment, schemas, and securitySchemes
+$c_oa = Call 13(N_OPENAPI.off, N_OPENAPI.len)
+_ = Call 11($c_oa, 1)
+$c_info = Call 13(N_INFO.off, N_INFO.len)
+_ = Call 11($c_info, 1)
+$c_srv = Call 13(N_SERVERS.off, N_SERVERS.len)
+_ = Call 11($c_srv, 1)
+$c_puid = Call 13(N_PATH_USERS_ID.off, N_PATH_USERS_ID.len)
+_ = Call 11($c_puid, 1)
+$c_pit = Call 13(N_PATH_ITEMS.off, N_PATH_ITEMS.len)
+_ = Call 11($c_pit, 1)
+$c_ph = Call 13(N_PATH_HEALTH.off, N_PATH_HEALTH.len)
+_ = Call 11($c_ph, 1)
+$c_get = Call 13(N_OP_GET.off, N_OP_GET.len)
+_ = Call 11($c_get, 1)
+$c_pid = Call 13(N_PARAM_ID.off, N_PARAM_ID.len)
+_ = Call 11($c_pid, 1)
+$c_pv = Call 13(N_PARAM_VERB.off, N_PARAM_VERB.len)
+_ = Call 11($c_pv, 1)
+$c_phdr = Call 13(N_PARAM_HDR.off, N_PARAM_HDR.len)
+_ = Call 11($c_phdr, 1)
+$c_del = Call 13(N_OP_DEL.off, N_OP_DEL.len)
+_ = Call 11($c_del, 1)
+$c_ra = Call 13(N_REQ_ARR.off, N_REQ_ARR.len)
+_ = Call 11($c_ra, 1)
+$c_rpa = Call 13(N_RESP_ARR.off, N_RESP_ARR.len)
+_ = Call 11($c_rpa, 1)
+$c_rdef = Call 13(N_RESP_DEF_200.off, N_RESP_DEF_200.len)
+_ = Call 11($c_rdef, 1)
+$c_emp = Call 13(N_SCH_EMPTY.off, N_SCH_EMPTY.len)
+_ = Call 11($c_emp, 1)
+$c_ureq = Call 13(N_SCH_USER_REQ.off, N_SCH_USER_REQ.len)
+_ = Call 11($c_ureq, 1)
+$c_dec = Call 13(N_SCH_DEC.off, N_SCH_DEC.len)
+_ = Call 11($c_dec, 1)
+$c_refd = Call 13(N_SCH_REF_DESC.off, N_SCH_REF_DESC.len)
+_ = Call 11($c_refd, 1)
+$c_ak = Call 13(N_SS_APIKEY.off, N_SS_APIKEY.len)
+_ = Call 11($c_ak, 1)
+$c_ht = Call 13(N_SS_HTTP.off, N_SS_HTTP.len)
+_ = Call 11($c_ht, 1)
+
+# Verify begin_spec() resets counts and state cleanly
+$t18_rst = Call openapi::begin_spec()
+_ = Call 11($t18_rst, 0)
+$t18_oc0 = Call openapi::op_count()
+_ = Call 11($t18_oc0, 0)
+$t18_sc0 = Call openapi::schema_count()
+_ = Call 11($t18_sc0, 0)
+$t18_ol0 = Call openapi::out_len()
+_ = Call 11($t18_ol0, 0)
+
+$t18_ok = ConstI64 0
+End $t18_ok
+
+# func 19: test_escapes_and_utf8() -> 0
+Func 19
+$t19_b = Call openapi::begin_spec()
+_ = Call 11($t19_b, 0)
+_ = Call 12(F_ESCAPES.off, F_ESCAPES.len, 32)
+$t19_s = Call openapi::scan_source(32, F_ESCAPES.len)
+_ = Call 11($t19_s, 0)
+$t19_f = Call openapi::finish_json()
+$t19_okf = CmpGt $t19_f 0
+$t19_okfi = Cast i64x1 $t19_okf
+_ = Call 11($t19_okfi, 1)
+$t19_c = Call 13(N_ESC_JSON.off, N_ESC_JSON.len)
+_ = Call 11($t19_c, 1)
+$t19_ok = ConstI64 0
+End $t19_ok
+
+# func 20: test_docs_html_and_xss() -> 0
+Func 20
+# Mode 0 (Scalar) default title when title_len=0
+$t20_m0 = Call openapi::set_docs_mode(0)
+_ = Call 11($t20_m0, 0)
+_ = Call 12(U_SLASH.off, U_SLASH.len, 16)
+$t20_h1 = Call openapi::render_docs_html(16, U_SLASH.len, 0, 0)
+$t20_h1p = CmpGt $t20_h1 100
+$t20_h1pi = Cast i64x1 $t20_h1p
+_ = Call 11($t20_h1pi, 1)
+$t20_ol1 = Call openapi::out_len()
+_ = Call 11($t20_ol1, $t20_h1)
+$t20_dt = Call 13(H_DEF_TITLE.off, H_DEF_TITLE.len)
+_ = Call 11($t20_dt, 1)
+$t20_su = Call 13(H_SCALAR_URL.off, H_SCALAR_URL.len)
+_ = Call 11($t20_su, 1)
+
+# Allowed URL prefixes: ./, ../, http://, HTTPS:// (case-insensitive)
+_ = Call 12(U_DOT.off, U_DOT.len, 0)
+$t20_d1 = Call openapi::render_docs_html(0, U_DOT.len, 0, 0)
+$t20_d1p = CmpGt $t20_d1 0
+$t20_d1i = Cast i64x1 $t20_d1p
+_ = Call 11($t20_d1i, 1)
+
+_ = Call 12(U_DOTDOT.off, U_DOTDOT.len, 0)
+$t20_d2 = Call openapi::render_docs_html(0, U_DOTDOT.len, 0, 0)
+$t20_d2p = CmpGt $t20_d2 0
+$t20_d2i = Cast i64x1 $t20_d2p
+_ = Call 11($t20_d2i, 1)
+
+_ = Call 12(U_HTTP.off, U_HTTP.len, 0)
+$t20_d3 = Call openapi::render_docs_html(0, U_HTTP.len, 0, 0)
+$t20_d3p = CmpGt $t20_d3 0
+$t20_d3i = Cast i64x1 $t20_d3p
+_ = Call 11($t20_d3i, 1)
+
+_ = Call 12(U_HTTPS_UP.off, U_HTTPS_UP.len, 0)
+$t20_d4 = Call openapi::render_docs_html(0, U_HTTPS_UP.len, 0, 0)
+$t20_d4p = CmpGt $t20_d4 0
+$t20_d4i = Cast i64x1 $t20_d4p
+_ = Call 11($t20_d4i, 1)
+
+# Scalar HTML-escape XSS in title and valid-prefix URL (non-zero offsets)
+_ = Call 12(U_XSS_SCALAR.off, U_XSS_SCALAR.len, 100)
+_ = Call 12(T_XSS.off, T_XSS.len, 300)
+$t20_xs = Call openapi::render_docs_html(100, U_XSS_SCALAR.len, 300, T_XSS.len)
+$t20_xsp = CmpGt $t20_xs 100
+$t20_xsi = Cast i64x1 $t20_xsp
+_ = Call 11($t20_xsi, 1)
+$t20_ct = Call 13(H_XSS_TITLE_ESC.off, H_XSS_TITLE_ESC.len)
+_ = Call 11($t20_ct, 1)
+$t20_cu = Call 13(H_XSS_URL_ESC.off, H_XSS_URL_ESC.len)
+_ = Call 11($t20_cu, 1)
+$t20_nr1 = Call 13(H_XSS_RAW_SCRIPT.off, H_XSS_RAW_SCRIPT.len)
+_ = Call 11($t20_nr1, 0)
+$t20_nr2 = Call 13(H_XSS_RAW_BREAK.off, H_XSS_RAW_BREAK.len)
+_ = Call 11($t20_nr2, 0)
+
+# Mode 1 (Swagger UI): JS-escape quote and </script> breakout in URL
+$t20_m1 = Call openapi::set_docs_mode(1)
+_ = Call 11($t20_m1, 0)
+_ = Call 12(U_XSS_SWAG.off, U_XSS_SWAG.len, 200)
+$t20_sw = Call openapi::render_docs_html(200, U_XSS_SWAG.len, 300, T_XSS.len)
+$t20_swp = CmpGt $t20_sw 100
+$t20_swi = Cast i64x1 $t20_swp
+_ = Call 11($t20_swi, 1)
+$t20_st = Call 13(H_XSS_TITLE_ESC.off, H_XSS_TITLE_ESC.len)
+_ = Call 11($t20_st, 1)
+$t20_su2 = Call 13(H_SWAG_URL_ESC.off, H_SWAG_URL_ESC.len)
+_ = Call 11($t20_su2, 1)
+$t20_snr = Call 13(H_SWAG_RAW_CLOSE.off, H_SWAG_RAW_CLOSE.len)
+_ = Call 11($t20_snr, 0)
+
+# Reject unsafe URLs (-11)
+_ = Call 16(U_BAD_JS.off, U_BAD_JS.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_JS_UP.off, U_BAD_JS_UP.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_DATA.off, U_BAD_DATA.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_VBS.off, U_BAD_VBS.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_FILE.off, U_BAD_FILE.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_PROTO_REL.off, U_BAD_PROTO_REL.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_REL.off, U_BAD_REL.len, ERR_UNSAFE_URL)
+_ = Call 16(U_BAD_CTRL.off, U_BAD_CTRL.len, ERR_UNSAFE_URL)
+$t20_empty_u = Call openapi::render_docs_html(0, 0, 0, 0)
+_ = Call 11($t20_empty_u, ERR_UNSAFE_URL)
+
+$t20_ok = ConstI64 0
+End $t20_ok
+
+# func 21: test_all_error_codes() -> 0 (covers -1 through -13)
+Func 21
+local %i = 0
+
+# -1 INVALID_RANGE
+$t21_rlen = RegionLen 0
+$t21_e1a = Call openapi::scan_source(-1, 5)
+_ = Call 11($t21_e1a, ERR_INVALID_RANGE)
+$t21_e1b = Call openapi::scan_source(0, -1)
+_ = Call 11($t21_e1b, ERR_INVALID_RANGE)
+$t21_e1c = Call openapi::scan_source($t21_rlen, 1)
+_ = Call 11($t21_e1c, ERR_INVALID_RANGE)
+$t21_e1d = Call openapi::render_docs_html(-1, 5, 0, 0)
+_ = Call 11($t21_e1d, ERR_INVALID_RANGE)
+$t21_e1e = Call openapi::render_docs_html(0, 5, $t21_rlen, 1)
+_ = Call 11($t21_e1e, ERR_INVALID_RANGE)
+
+# -2 SYNTAX (including exact 1-based last_error_line)
+_ = Call 14(F_ERR_SUBTAG_OUT.off, F_ERR_SUBTAG_OUT.len, ERR_SYNTAX, 2)
+_ = Call 14(F_ERR_UNCLOSED_CODE.off, F_ERR_UNCLOSED_CODE.len, ERR_SYNTAX, 3)
+_ = Call 14(F_ERR_UNCLOSED_EOF.off, F_ERR_UNCLOSED_EOF.len, ERR_SYNTAX, 2)
+_ = Call 14(F_ERR_UNCLOSED_QUOTE.off, F_ERR_UNCLOSED_QUOTE.len, ERR_SYNTAX, 1)
+_ = Call 14(F_ERR_BAD_TAG.off, F_ERR_BAD_TAG.len, ERR_SYNTAX, 1)
+
+# -3 INVALID_METHOD
+_ = Call 14(F_ERR_BAD_METH.off, F_ERR_BAD_METH.len, ERR_INVALID_METHOD, 1)
+
+# -4 INVALID_PATH
+_ = Call 14(F_ERR_PATH_NOSLASH.off, F_ERR_PATH_NOSLASH.len, ERR_INVALID_PATH, 1)
+_ = Call 14(F_ERR_PATH_EMPTY_BR.off, F_ERR_PATH_EMPTY_BR.len, ERR_INVALID_PATH, 1)
+_ = Call 14(F_ERR_PATH_UNCLOSED.off, F_ERR_PATH_UNCLOSED.len, ERR_INVALID_PATH, 1)
+_ = Call 14(F_ERR_PATH_STRAY_RB.off, F_ERR_PATH_STRAY_RB.len, ERR_INVALID_PATH, 1)
+_ = Call 14(F_ERR_PATH_EMPTY_COL.off, F_ERR_PATH_EMPTY_COL.len, ERR_INVALID_PATH, 1)
+_ = Call 14(F_ERR_PATH_MID_COL.off, F_ERR_PATH_MID_COL.len, ERR_INVALID_PATH, 1)
+_ = Call 14(F_ERR_PATH_BAD_COL.off, F_ERR_PATH_BAD_COL.len, ERR_INVALID_PATH, 1)
+
+# -5 INVALID_TYPE
+_ = Call 14(F_ERR_TYPE_ARR_EMPTY.off, F_ERR_TYPE_ARR_EMPTY.len, ERR_INVALID_TYPE, 1)
+_ = Call 14(F_ERR_TYPE_BARE_ARR.off, F_ERR_TYPE_BARE_ARR.len, ERR_INVALID_TYPE, 1)
+_ = Call 14(F_ERR_TYPE_UNCLOSED.off, F_ERR_TYPE_UNCLOSED.len, ERR_INVALID_TYPE, 1)
+_ = Call 14(F_ERR_TYPE_BAD_ID.off, F_ERR_TYPE_BAD_ID.len, ERR_INVALID_TYPE, 1)
+_ = Call 14(F_ERR_TYPE_PARAM.off, F_ERR_TYPE_PARAM.len, ERR_INVALID_TYPE, 2)
+
+# -6 DUP_ROUTE (across two scan_source calls with :id vs {id})
+$t21_b6 = Call openapi::begin_spec()
+_ = Call 11($t21_b6, 0)
+_ = Call 12(F_ERR_DUP_ROUTE_1.off, F_ERR_DUP_ROUTE_1.len, 0)
+$t21_s6a = Call openapi::scan_source(0, F_ERR_DUP_ROUTE_1.len)
+_ = Call 11($t21_s6a, 0)
+_ = Call 12(F_ERR_DUP_ROUTE_2.off, F_ERR_DUP_ROUTE_2.len, 0)
+$t21_s6b = Call openapi::scan_source(0, F_ERR_DUP_ROUTE_2.len)
+_ = Call 11($t21_s6b, 0)
+$t21_f6 = Call openapi::finish_json()
+_ = Call 11($t21_f6, ERR_DUP_ROUTE)
+
+# -7 DUP_SCHEMA (dup schema name & dup field name)
+_ = Call 14(F_ERR_DUP_SCHEMA.off, F_ERR_DUP_SCHEMA.len, ERR_DUP_SCHEMA, 2)
+_ = Call 14(F_ERR_DUP_FIELD.off, F_ERR_DUP_FIELD.len, ERR_DUP_SCHEMA, 1)
+
+# -8 UNKNOWN_REF (request, response, field, array<T>, security)
+_ = Call 15(F_ERR_REF_REQ.off, F_ERR_REF_REQ.len, ERR_UNKNOWN_REF)
+_ = Call 15(F_ERR_REF_RESP.off, F_ERR_REF_RESP.len, ERR_UNKNOWN_REF)
+_ = Call 15(F_ERR_REF_FIELD.off, F_ERR_REF_FIELD.len, ERR_UNKNOWN_REF)
+_ = Call 15(F_ERR_REF_ARR.off, F_ERR_REF_ARR.len, ERR_UNKNOWN_REF)
+_ = Call 15(F_ERR_REF_SEC.off, F_ERR_REF_SEC.len, ERR_UNKNOWN_REF)
+
+# -9 LIMIT_EXCEEDED (65th server exceeds MAX_SERVERS=64)
+$t21_b9 = Call openapi::begin_spec()
+_ = Call 11($t21_b9, 0)
+_ = Call 12(F_ONE_SERVER.off, F_ONE_SERVER.len, 0)
+%i = 0
+Block
+Loop proof=1
+  $t21_m9 = CmpLt %i 64
+  $t21_d9 = MaskNot $t21_m9
+  BrIf $t21_d9 1
+  $t21_s9 = Call openapi::scan_source(0, F_ONE_SERVER.len)
+  _ = Call 11($t21_s9, 0)
+  %i = Add %i 1
+  Br 0
+End
+End
+$t21_s9_over = Call openapi::scan_source(0, F_ONE_SERVER.len)
+_ = Call 11($t21_s9_over, ERR_LIMIT_EXCEEDED)
+
+# -10 INVALID_MODE
+$t21_m_hi = Call openapi::set_docs_mode(2)
+_ = Call 11($t21_m_hi, ERR_INVALID_MODE)
+$t21_m_lo = Call openapi::set_docs_mode(-1)
+_ = Call 11($t21_m_lo, ERR_INVALID_MODE)
+
+# -12 INVALID_STATUS
+_ = Call 14(F_ERR_STAT_99.off, F_ERR_STAT_99.len, ERR_INVALID_STATUS, 2)
+_ = Call 14(F_ERR_STAT_600.off, F_ERR_STAT_600.len, ERR_INVALID_STATUS, 2)
+_ = Call 14(F_ERR_STAT_ABC.off, F_ERR_STAT_ABC.len, ERR_INVALID_STATUS, 2)
+
+# -13 INVALID_SEC_SCHEME
+_ = Call 14(F_ERR_SS_TYPE.off, F_ERR_SS_TYPE.len, ERR_INVALID_SEC_SCHEME, 1)
+_ = Call 14(F_ERR_SS_NOHDR.off, F_ERR_SS_NOHDR.len, ERR_INVALID_SEC_SCHEME, 1)
+_ = Call 14(F_ERR_SS_NOSCH.off, F_ERR_SS_NOSCH.len, ERR_INVALID_SEC_SCHEME, 1)
+_ = Call 14(F_ERR_SS_BADIN.off, F_ERR_SS_BADIN.len, ERR_INVALID_SEC_SCHEME, 1)
+_ = Call 14(F_ERR_SS_DUP.off, F_ERR_SS_DUP.len, ERR_INVALID_SEC_SCHEME, 2)
+
+$t21_ok = ConstI64 0
+End $t21_ok
+
+# func 22: openapi_test::main() -> 0
+Func openapi_test::main
+_ = Call 17()
+_ = Call 18()
+_ = Call 19()
+_ = Call 20()
+_ = Call 21()
+$t22_ok = ConstI64 0
+End $t22_ok
