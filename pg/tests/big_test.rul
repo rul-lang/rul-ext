@@ -1,0 +1,490 @@
+# link: pg/pg.rul pg/pg_net.rul
+#
+# Large results against the same server as server_test.rul. main returns 0.
+
+cap NET|CLOCK|DIVERGE
+default fg=1 pol=simd
+
+import region pg.tx 0
+import region pg.rx 1
+import region pg.st 2
+
+import func pg::begin 0
+import func pg::close 1
+import func pg::col_i64 2
+import func pg::col_len 3
+import func pg::col_off 4
+import func pg::config 5
+import func pg::connect 6
+import func pg::exec 7
+import func pg::init 8
+import func pg::next_row 9
+import func pg::p_text 10
+import func pg::run_simple 11
+import func pg::set_addr 12
+import func pg::set_login 13
+import func pg::set_seed 14
+import func pg::simple 15
+import func pg::sqlstate 16
+import func pg::stmt 17
+export func test::main 29
+
+# Every loop is bounded by proof 1.
+proof 1 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
+
+proof auto rule=region_decl target=0 lo=0 hi=70000000 witness=u8:plain
+proof auto rule=region_decl target=1 lo=0 hi=268435456 witness=u8:plain
+proof auto rule=region_decl target=2 lo=0 hi=16384 witness=i64:plain
+proof auto rule=func_sig target=0 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=1 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=2 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=3 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=4 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=5 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=6 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=7 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=8 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=9 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=10 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=11 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=12 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=13 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=14 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=15 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=16 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=17 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=18 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=19 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=20 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=21 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=22 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=23 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=24 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=25 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=26 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=27 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=28 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=29 lo=0 hi=0 witness=i64
+
+func_region_effect func=0 slots=0,1,2 pre=owned post=owned
+func_region_effect func=1 slots=0,1,2 pre=owned post=owned
+func_region_effect func=2 slots=0,1,2 pre=owned post=owned
+func_region_effect func=3 slots=0,1,2 pre=owned post=owned
+func_region_effect func=4 slots=0,1,2 pre=owned post=owned
+func_region_effect func=5 slots=0,1,2 pre=owned post=owned
+func_region_effect func=6 slots=0,1,2 pre=owned post=owned
+func_region_effect func=7 slots=0,1,2 pre=owned post=owned
+func_region_effect func=8 slots=0,1,2 pre=owned post=owned
+func_region_effect func=9 slots=0,1,2 pre=owned post=owned
+func_region_effect func=10 slots=0,1,2 pre=owned post=owned
+func_region_effect func=11 slots=0,1,2 pre=owned post=owned
+func_region_effect func=12 slots=0,1,2 pre=owned post=owned
+func_region_effect func=13 slots=0,1,2 pre=owned post=owned
+func_region_effect func=14 slots=0,1,2 pre=owned post=owned
+func_region_effect func=15 slots=0,1,2 pre=owned post=owned
+func_region_effect func=16 slots=0,1,2 pre=owned post=owned
+func_region_effect func=17 slots=0,1,2 pre=owned post=owned
+func_region_effect func=18 slots=0,1,2 pre=owned post=owned
+func_region_effect func=19 slots=0,1,2 pre=owned post=owned
+func_region_effect func=20 slots=0,1,2 pre=owned post=owned
+func_region_effect func=21 slots=0,1,2 pre=owned post=owned
+func_region_effect func=22 slots=0,1,2 pre=owned post=owned
+func_region_effect func=23 slots=0,1,2 pre=owned post=owned
+func_region_effect func=24 slots=0,1,2 pre=owned post=owned
+func_region_effect func=25 slots=0,1,2 pre=owned post=owned
+func_region_effect func=26 slots=0,1,2 pre=owned post=owned
+func_region_effect func=27 slots=0,1,2 pre=owned post=owned
+func_region_effect func=28 slots=0,1,2 pre=owned post=owned
+func_region_effect func=29 slots=0,1,2 pre=owned post=owned
+
+# Constant bytes.
+data seg 0 {
+  K_DB = hex "706774657374"
+  K_PGUSER = hex "706f737467726573"
+  K_PGPASS = hex "706770617373"
+  Q_MANY = hex "73656c65637420692066726f6d2067656e65726174655f73657269657328312c2032303030303030292069"
+  Q_NOTICES = hex "646f20242420626567696e20666f72206920696e20312e2e3230303030206c6f6f70207261697365206e6f74696365202725272c2072657065617428276e272c203430293b20656e64206c6f6f703b20656e64202424"
+  K_PARAM = hex "73656c656374206f637465745f6c656e6774682824313a3a7465787429"
+}
+
+# tx(off, at, n)
+Func 18
+local %off = 0
+local %at = 1
+local %n = 2
+local %i = 3
+
+%i = 0
+Block
+  Loop proof=1
+    $tx_m1 = CmpLt %i %n
+    $tx_m2 = MaskNot $tx_m1
+    BrIf $tx_m2 1
+    $tx_t3 = Add %off %i
+    $tx_t5 = Add %at %i
+    $tx_u6 = ConstDataLoad u8x1 0 $tx_t5
+    $tx_t4 = Cast $tx_u6
+    $tx_b7 = Cast u8x1 $tx_t4
+    RegionStore u8x1 0 $tx_t3 $tx_b7
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# login(uat, ulen, pat, plen)
+Func 19
+local %uat = 0
+local %ulen = 1
+local %pat = 2
+local %plen = 3
+local %off = 4
+local %rc = 5
+
+%off = Call pg::set_login(%ulen, %plen, 6)
+$login_m1 = CmpLt %off 0
+If $login_m1
+  Return %off
+End
+%rc = Call 18(%off, %uat, %ulen)
+$login_t2 = Add %off %ulen
+%rc = Call 18($login_t2, %pat, %plen)
+$login_t4 = Add %off %ulen
+$login_t3 = Add $login_t4 %plen
+%rc = Call 18($login_t3, 0, 6)
+Return 0
+End 0
+
+# seed()
+Func 20
+local %off = 0
+local %i = 1
+
+%off = Call pg::set_seed(32)
+%i = 0
+Block
+  Loop proof=1
+    $seed_m1 = CmpLt %i 32
+    $seed_m2 = MaskNot $seed_m1
+    BrIf $seed_m2 1
+    $seed_t3 = Add %off %i
+    $seed_t6 = Mul %i 37
+    $seed_t5 = Add $seed_t6 11
+    $seed_t4 = BitAnd $seed_t5 255
+    $seed_b7 = Cast u8x1 $seed_t4
+    RegionStore u8x1 0 $seed_t3 $seed_b7
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return %off
+End 0
+
+# stmt(id, at, n)
+Func 21
+local %id = 0
+local %at = 1
+local %n = 2
+local %off = 3
+local %rc = 4
+
+%off = Call pg::stmt(%id, %n)
+$stmt_m1 = CmpLt %off 0
+If $stmt_m1
+  Return %off
+End
+%rc = Call 18(%off, %at, %n)
+Return 0
+End 0
+
+# sql(at, n)
+Func 22
+local %at = 0
+local %n = 1
+local %off = 2
+local %rc = 3
+
+%off = Call pg::simple(%n)
+$sql_m1 = CmpLt %off 0
+If $sql_m1
+  Return %off
+End
+%rc = Call 18(%off, %at, %n)
+$sql_t2 = Call pg::run_simple()
+Return $sql_t2
+End 0
+
+# text(at, n)
+Func 23
+local %at = 0
+local %n = 1
+local %off = 2
+
+%off = Call pg::p_text(%n)
+$text_m1 = CmpLt %off 0
+If $text_m1
+  Return %off
+End
+$text_t2 = Call 18(%off, %at, %n)
+Return $text_t2
+End 0
+
+# rxeq(off, at, n)
+Func 24
+local %off = 0
+local %at = 1
+local %n = 2
+local %i = 3
+
+%i = 0
+Block
+  Loop proof=1
+    $rxeq_m1 = CmpLt %i %n
+    $rxeq_m2 = MaskNot $rxeq_m1
+    BrIf $rxeq_m2 1
+    $rxeq_t4 = Add %off %i
+    $rxeq_u5 = RegionLoad u8x1 1 $rxeq_t4
+    $rxeq_t3 = Cast $rxeq_u5
+    $rxeq_t7 = Add %at %i
+    $rxeq_u8 = ConstDataLoad u8x1 0 $rxeq_t7
+    $rxeq_t6 = Cast $rxeq_u8
+    $rxeq_m9 = CmpEq $rxeq_t3 $rxeq_t6
+    $rxeq_m10 = MaskNot $rxeq_m9
+    If $rxeq_m10
+      Return 0
+    End
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 1
+End 0
+
+# is(c, at, n)
+#   1 when column c holds exactly those bytes.
+Func 25
+local %c = 0
+local %at = 1
+local %n = 2
+
+$is_t1 = Call pg::col_len(%c)
+$is_m2 = CmpEq $is_t1 %n
+$is_m3 = MaskNot $is_m2
+If $is_m3
+  Return 0
+End
+$is_t5 = Call pg::col_off(%c)
+$is_t4 = Call 24($is_t5, %at, %n)
+Return $is_t4
+End 0
+
+# state_is(at)
+#   1 when the last SQL error has that SQLSTATE.
+Func 26
+local %at = 0
+local %p = 1
+
+%p = Call pg::sqlstate()
+$state_is_m1 = CmpLt %p 0
+If $state_is_m1
+  Return 0
+End
+$state_is_t2 = Call 24(%p, %at, 5)
+Return $state_is_t2
+End 0
+
+# run0(id)
+#   Runs a statement without parameters.
+Func 27
+local %id = 0
+local %rc = 1
+
+%rc = Call pg::begin(%id)
+$run0_m1 = CmpEq %rc 0
+$run0_m2 = MaskNot $run0_m1
+If $run0_m2
+  Return %rc
+End
+$run0_t3 = Call pg::exec()
+Return $run0_t3
+End 0
+
+# all()
+Func 28
+local %sc0 = 0
+local %rc = 1
+local %sc1 = 2
+local %sum = 3
+local %chunk2 = 4
+local %t0 = 5
+local %off = 6
+local %i = 7
+local %chunk3 = 8
+local %sc4 = 9
+
+$all_t1 = Call pg::init(17000000, 100000000)
+$all_m2 = CmpEq $all_t1 0
+$all_m3 = MaskNot $all_m2
+If $all_m3
+  Return 1
+End
+%sc0 = 1
+$all_t4 = Call pg::config(5000, 60000)
+$all_m5 = CmpEq $all_t4 0
+$all_m6 = MaskNot $all_m5
+$all_m7 = MaskNot $all_m6
+If $all_m7
+  $all_t8 = Call pg::set_addr(2130706433, 16432)
+  $all_m9 = CmpEq $all_t8 0
+  $all_m10 = MaskNot $all_m9
+  $all_m11 = MaskNot $all_m10
+  If $all_m11
+    $all_t12 = Call 20()
+    $all_m13 = CmpLt $all_t12 0
+    $all_m14 = MaskNot $all_m13
+    If $all_m14
+      %sc0 = 0
+    End
+  End
+End
+$all_m15 = CmpEq %sc0 1
+If $all_m15
+  Return 2
+End
+%rc = Call 19(6, 8, 14, 6)
+$all_t16 = Call pg::connect()
+$all_m17 = CmpEq $all_t16 0
+$all_m18 = MaskNot $all_m17
+If $all_m18
+  Return 3
+End
+%sc1 = 1
+$all_t19 = Call 21(1, 20, 43)
+$all_m20 = CmpEq $all_t19 0
+$all_m21 = MaskNot $all_m20
+$all_m22 = MaskNot $all_m21
+If $all_m22
+  $all_t23 = Call 27(1)
+  $all_m24 = CmpEq $all_t23 2000000
+  $all_m25 = MaskNot $all_m24
+  $all_m26 = MaskNot $all_m25
+  If $all_m26
+    %sc1 = 0
+  End
+End
+$all_m27 = CmpEq %sc1 1
+If $all_m27
+  Return 4
+End
+%sum = 0
+Block
+  Loop proof=1
+    %chunk2 = 0
+    Block
+      Loop proof=1
+        $all_m28 = CmpLt %chunk2 1000000
+        $all_m29 = MaskNot $all_m28
+        BrIf $all_m29 1
+        %chunk2 = Add %chunk2 1
+        $all_t30 = Call pg::next_row()
+        $all_m31 = CmpEq $all_t30 1
+        $all_m32 = MaskNot $all_m31
+        BrIf $all_m32 3
+        $all_t33 = Call pg::col_i64(0)
+        %sum = Add %sum $all_t33
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+$all_m34 = CmpEq %sum 2000001000000
+$all_m35 = MaskNot $all_m34
+If $all_m35
+  Return 5
+End
+%t0 = SysClockGettime 1
+$all_t36 = Call 22(63, 86)
+$all_m37 = CmpLt $all_t36 0
+If $all_m37
+  Return 6
+End
+$all_t40 = SysClockGettime 1
+$all_t39 = Sub $all_t40 %t0
+$all_t38 = Div $all_t39 1000000
+$all_m41 = CmpGt $all_t38 3000
+If $all_m41
+  Return 7
+End
+$all_t42 = Call 21(2, 149, 29)
+$all_m43 = CmpEq $all_t42 0
+$all_m44 = MaskNot $all_m43
+If $all_m44
+  Return 8
+End
+%rc = Call pg::begin(2)
+%off = Call pg::p_text(16000000)
+$all_m45 = CmpLt %off 0
+If $all_m45
+  Return 9
+End
+%i = 0
+Block
+  Loop proof=1
+    %chunk3 = 0
+    Block
+      Loop proof=1
+        $all_m46 = CmpLt %chunk3 1000000
+        $all_m47 = MaskNot $all_m46
+        BrIf $all_m47 1
+        %chunk3 = Add %chunk3 1
+        $all_m48 = CmpLt %i 16000000
+        $all_m49 = MaskNot $all_m48
+        BrIf $all_m49 3
+        $all_t50 = Add %off %i
+        $all_b51 = Cast u8x1 97
+        RegionStore u8x1 0 $all_t50 $all_b51
+        %i = Add %i 1
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+%sc4 = 1
+$all_t52 = Call pg::exec()
+$all_m53 = CmpEq $all_t52 1
+$all_m54 = MaskNot $all_m53
+$all_m55 = MaskNot $all_m54
+If $all_m55
+  $all_t56 = Call pg::next_row()
+  $all_m57 = CmpEq $all_t56 1
+  $all_m58 = MaskNot $all_m57
+  $all_m59 = MaskNot $all_m58
+  If $all_m59
+    %sc4 = 0
+  End
+End
+$all_m60 = CmpEq %sc4 1
+If $all_m60
+  Return 10
+End
+$all_t61 = Call pg::col_i64(0)
+$all_m62 = CmpEq $all_t61 16000000
+$all_m63 = MaskNot $all_m62
+If $all_m63
+  Return 11
+End
+Return 0
+End 0
+
+# main()
+Func test::main
+local %r = 0
+local %rc = 1
+
+%r = Call 28()
+%rc = Call pg::close()
+Return %r
+End 0

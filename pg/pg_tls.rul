@@ -1,0 +1,1634 @@
+# Rul Extension Package (`rul-lang/rul-ext`): PostgreSQL client, TLS transport
+# Capability: cap NET|CLOCK|DIVERGE|FFI (0x4C8). Uses stdlib/tls.rul (OpenSSL 3
+# Memory BIOs) over native Linux non-blocking sockets. No libc FFI, no DNS.
+#
+# Optional drop-in replacement for pg_net.rul. Link with:
+#   rul link $RUL_STDLIB/tls.rul pg/pg.rul pg/pg_tls.rul app.rul -o app.rl
+# Apps that do not need TLS link pg/pg.rul + pg/pg_net.rul and never link FFI.
+#
+# Negotiates TLS via the standard 8-byte PostgreSQL SSLRequest message
+# (compatible with PostgreSQL 14-18+). Refuses 'N' (never downgrades to
+# plaintext). Certificate verification (SSL_VERIFY_PEER) is enabled by default.
+# State is stored in pg.st[50..56] and host/CA strings in tls.str[0..3840).
+
+cap NET|CLOCK|DIVERGE|FFI
+default fg=1 pol=simd
+
+import region pg.tx 0
+import region pg.rx 1
+import region pg.st 2
+import region tls.slots 3
+import region tls.cipher 4
+import region tls.plain 5
+import region tls.str 6
+
+import func pg_core::check_bound 0
+import func pg_core::describing 1
+import func pg_core::exchange 2
+import func pg_core::feed 3
+import func pg_core::finish_bind 4
+import func pg_core::fixed 5
+import func pg_core::forget_if_stale 6
+import func pg_core::mark_prepared 7
+import func pg_core::prepare_len 8
+import func pg_core::prepare_off 9
+import func pg_core::prepared 10
+import func pg_core::send_off 11
+import func pg_core::simple_len 12
+import func pg_core::start 13
+import func tls::init 14
+import func tls::ctx_client_new 15
+import func tls::ctx_load_ca_file 16
+import func tls::ctx_free 17
+import func tls::session_new 18
+import func tls::feed_ciphertext 19
+import func tls::drain_ciphertext 20
+import func tls::handshake_step 21
+import func tls::write_plain 22
+import func tls::read_plain 23
+import func tls::shutdown 24
+import func tls::session_free 25
+
+export func pg_tls::set_verify 27
+export func pg_tls::set_host 28
+export func pg_tls::set_ca_file 29
+export func pg::connect 41
+export func pg::close 42
+export func pg::exec 48
+export func pg::run_simple 50
+export func pg::tx_begin 52
+export func pg::tx_commit 53
+export func pg::tx_rollback 54
+
+# Every loop is bounded by proof 1.
+proof 1 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
+
+proof auto rule=region_decl target=0 lo=0 hi=70000000 witness=u8:plain
+proof auto rule=region_decl target=1 lo=0 hi=268435456 witness=u8:plain
+proof auto rule=region_decl target=2 lo=0 hi=16384 witness=i64:plain
+proof auto rule=region_decl target=3 lo=0 hi=256 witness=i64:plain
+proof auto rule=region_decl target=4 lo=0 hi=1048576 witness=u8:plain
+proof auto rule=region_decl target=5 lo=0 hi=1048576 witness=u8:plain
+proof auto rule=region_decl target=6 lo=0 hi=8192 witness=u8:plain
+
+proof auto rule=func_sig target=0 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=1 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=2 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=3 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=4 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=5 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=6 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=7 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=8 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=9 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=10 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=11 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=12 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=13 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=14 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=15 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=16 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=17 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=18 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=19 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=20 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=21 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=22 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=23 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=24 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=25 lo=1 hi=i64 witness=i64
+
+proof auto rule=func_sig target=26 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=27 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=28 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=29 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=30 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=31 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=32 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=33 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=34 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=35 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=36 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=37 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=38 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=39 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=40 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=41 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=42 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=43 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=44 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=45 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=46 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=47 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=48 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=49 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=50 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=51 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=52 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=53 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=54 lo=0 hi=0 witness=i64
+
+func_region_effect func=0 slots=0,1,2 pre=owned post=owned
+func_region_effect func=1 slots=0,1,2 pre=owned post=owned
+func_region_effect func=2 slots=0,1,2 pre=owned post=owned
+func_region_effect func=3 slots=0,1,2 pre=owned post=owned
+func_region_effect func=4 slots=0,1,2 pre=owned post=owned
+func_region_effect func=5 slots=0,1,2 pre=owned post=owned
+func_region_effect func=6 slots=0,1,2 pre=owned post=owned
+func_region_effect func=7 slots=0,1,2 pre=owned post=owned
+func_region_effect func=8 slots=0,1,2 pre=owned post=owned
+func_region_effect func=9 slots=0,1,2 pre=owned post=owned
+func_region_effect func=10 slots=0,1,2 pre=owned post=owned
+func_region_effect func=11 slots=0,1,2 pre=owned post=owned
+func_region_effect func=12 slots=0,1,2 pre=owned post=owned
+func_region_effect func=13 slots=0,1,2 pre=owned post=owned
+func_region_effect func=14 slots=3,4,5,6 pre=owned post=owned
+func_region_effect func=15 slots=3 pre=owned post=owned
+func_region_effect func=16 slots=3,6 pre=owned post=owned
+func_region_effect func=17 slots=3 pre=owned post=owned
+func_region_effect func=18 slots=3,6 pre=owned post=owned
+func_region_effect func=19 slots=3,4 pre=owned post=owned
+func_region_effect func=20 slots=3,4 pre=owned post=owned
+func_region_effect func=21 slots=3 pre=owned post=owned
+func_region_effect func=22 slots=3,5 pre=owned post=owned
+func_region_effect func=23 slots=3,5 pre=owned post=owned
+func_region_effect func=24 slots=3 pre=owned post=owned
+func_region_effect func=25 slots=3 pre=owned post=owned
+
+func_region_effect func=26 slots=2,3,4,5,6 pre=owned post=owned
+func_region_effect func=27 slots=2 pre=owned post=owned
+func_region_effect func=28 slots=2,3,4,5,6 pre=owned post=owned
+func_region_effect func=29 slots=2,3,4,5,6 pre=owned post=owned
+func_region_effect func=30 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=31 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=32 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=33 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=34 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=35 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=36 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=37 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=38 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=39 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=40 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=41 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=42 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=43 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=44 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=45 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=46 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=47 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=48 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=49 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=50 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=51 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=52 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=53 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=54 slots=0,1,2,3,4,5,6 pre=owned post=owned
+
+# 26: ensure_tls_init()
+Func 26
+$eti_v = RegionLoad i64x1 2 50
+$eti_z = CmpEq $eti_v 0
+If $eti_z
+  _ = Call tls::init()
+  RegionStore i64x1 2 50 1
+End
+Return 0
+End 0
+
+# 27: pg_tls::set_verify(verify_peer)
+#   1 (default) enables SSL_VERIFY_PEER, 0 disables verification.
+Func pg_tls::set_verify
+local %v = 0
+
+$sv_lt = CmpLt %v 0
+$sv_gt = CmpGt %v 1
+$sv_bad = MaskOr $sv_lt $sv_gt
+If $sv_bad
+  Return -1
+End
+$sv_nv = Sub 1 %v
+RegionStore i64x1 2 51 $sv_nv
+Return 0
+End 0
+
+# 28: pg_tls::set_host(len)
+#   Returns offset 0 in tls.str where the app writes the SNI/hostname bytes.
+Func pg_tls::set_host
+local %n = 0
+
+$sh_lt = CmpLt %n 0
+$sh_gt = CmpGt %n 255
+$sh_bad = MaskOr $sh_lt $sh_gt
+If $sh_bad
+  Return -1
+End
+_ = Call 26()
+RegionStore i64x1 2 55 %n
+Return 0
+End 0
+
+# 29: pg_tls::set_ca_file(len)
+#   Returns offset 256 in tls.str where the app writes the CA PEM file path.
+Func pg_tls::set_ca_file
+local %n = 0
+
+$sc_lt = CmpLt %n 0
+$sc_gt = CmpGt %n 3584
+$sc_bad = MaskOr $sc_lt $sc_gt
+If $sc_bad
+  Return -1
+End
+_ = Call 26()
+RegionStore i64x1 2 56 %n
+Return 256
+End 0
+
+# 30: drop()
+#   Frees OpenSSL session/context and closes socket/epoll fds.
+Func 30
+local %rc = 0
+local %sp = 1
+local %cp = 2
+
+%sp = RegionLoad i64x1 2 54
+$drop_hs = CmpGt %sp 0
+If $drop_hs
+  $drop_sid = Sub %sp 1
+  %rc = Call tls::session_free($drop_sid)
+  RegionStore i64x1 2 54 0
+End
+%cp = RegionLoad i64x1 2 53
+$drop_hc = CmpGt %cp 0
+If $drop_hc
+  $drop_cid = Sub %cp 1
+  %rc = Call tls::ctx_free($drop_cid)
+  RegionStore i64x1 2 53 0
+End
+$drop_st = RegionLoad i64x1 2 0
+$drop_z = CmpEq $drop_st 0
+$drop_nz = MaskNot $drop_z
+If $drop_nz
+  $drop_fd = RegionLoad i64x1 2 2
+  %rc = SysClose $drop_fd
+  $drop_ep = RegionLoad i64x1 2 3
+  %rc = SysClose $drop_ep
+End
+RegionStore i64x1 2 0 0
+RegionStore i64x1 2 8 0
+Return 0
+End 0
+
+# 31: set_cause(code)
+Func 31
+local %code = 0
+
+RegionStore i64x1 2 1 %code
+Return 0
+End 0
+
+# 32: wait(events, deadline)
+#   1 ready, 0 deadline passed, -1 epoll failure.
+Func 32
+local %events = 0
+local %deadline = 1
+local %rc = 2
+local %left = 3
+local %n = 4
+local %sc0 = 5
+
+$wait_ep = RegionLoad i64x1 2 3
+$wait_fd = RegionLoad i64x1 2 2
+$wait_ev = Add %events 0
+$wait_tok = Add $wait_fd 0
+$wait_op = ConstI64 i64x1 const_i64=3
+_ = CallArg $wait_ev $wait_tok
+%rc = SysEpollCtl $wait_ep $wait_op $wait_tok
+$wait_bad = CmpLt %rc 0
+If $wait_bad
+  Return -1
+End
+Block
+  Loop proof=1
+    $wait_now = SysClockGettime 1
+    %left = Sub %deadline $wait_now
+    $wait_exp = CmpLt %left 1
+    If $wait_exp
+      Return 0
+    End
+    $wait_ep2 = RegionLoad i64x1 2 3
+    $wait_up = Add %left 999999
+    $wait_ms = Div $wait_up 1000000
+    $wait_max = ConstI64 i64x1 const_i64=1
+    $wait_out = ConstI64 i64x1 const_i64=48
+    _ = CallArg $wait_max $wait_ms
+    %n = SysEpollWait $wait_ep2 2 $wait_out
+    $wait_ok = CmpGt %n 0
+    If $wait_ok
+      Return 1
+    End
+    %sc0 = 0
+    $wait_neg = CmpLt %n 0
+    If $wait_neg
+      $wait_eintr = CmpEq %n -4
+      $wait_ne = MaskNot $wait_eintr
+      If $wait_ne
+        %sc0 = 1
+      End
+    End
+    $wait_fail = CmpEq %sc0 1
+    If $wait_fail
+      Return -1
+    End
+    Br 0
+  End
+End
+Return -1
+End 0
+
+# 33: wait_or_fail(events, deadline)
+Func 33
+local %events = 0
+local %deadline = 1
+local %w = 2
+
+%w = Call 32(%events, %deadline)
+$wof_z = CmpEq %w 0
+If $wof_z
+  _ = Call 31(3)
+End
+$wof_n = CmpLt %w 0
+If $wof_n
+  _ = Call 31(7)
+End
+Return %w
+End 0
+
+# 34: raw_send_cipher(off, n, deadline)
+#   Sends n bytes from tls.cipher[off..] over the TCP socket.
+#   1 all sent, 0 nothing left client, -1 partly sent.
+Func 34
+local %off = 0
+local %n = 1
+local %deadline = 2
+local %sent = 3
+local %failed = 4
+local %chunk0 = 5
+local %w = 6
+
+%sent = 0
+%failed = 0
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $rsc_c = CmpLt %chunk0 1000000
+        $rsc_nc = MaskNot $rsc_c
+        BrIf $rsc_nc 1
+        %chunk0 = Add %chunk0 1
+        $rsc_more = CmpLt %sent %n
+        $rsc_done = MaskNot $rsc_more
+        BrIf $rsc_done 3
+        $rsc_fd = RegionLoad i64x1 2 2
+        $rsc_at = Add %off %sent
+        $rsc_rem = Sub %n %sent
+        %w = SysWrite $rsc_fd 4 $rsc_at $rsc_rem
+        $rsc_pos = CmpGt %w 0
+        If $rsc_pos
+          %sent = Add %sent %w
+          Br 1
+        End
+        $rsc_eintr = CmpEq %w -4
+        If $rsc_eintr
+          Br 1
+        End
+        $rsc_ea = CmpEq %w -11
+        $rsc_nea = MaskNot $rsc_ea
+        If $rsc_nea
+          _ = Call 31(7)
+          %failed = 1
+          Br 4
+        End
+        $rsc_wt = Call 33(4, %deadline)
+        $rsc_wok = CmpEq $rsc_wt 1
+        $rsc_wnok = MaskNot $rsc_wok
+        If $rsc_wnok
+          %failed = 1
+          Br 4
+        End
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+$rsc_ok = CmpEq %failed 0
+If $rsc_ok
+  Return 1
+End
+$rsc_none = CmpEq %sent 0
+If $rsc_none
+  Return 0
+End
+Return -1
+End 0
+
+# 35: drain_wbio(sess, deadline)
+#   2 drained and sent >0 wire bytes, 1 nothing pending, 0 fail (0 wire bytes), -1 fail (partial).
+Func 35
+local %sess = 0
+local %deadline = 1
+local %any = 2
+local %chunk0 = 3
+local %d = 4
+local %s = 5
+
+%any = 0
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $dw_c = CmpLt %chunk0 1000000
+        $dw_nc = MaskNot $dw_c
+        BrIf $dw_nc 1
+        %chunk0 = Add %chunk0 1
+        %d = Call tls::drain_ciphertext(%sess, 0, 65536)
+        $dw_neg = CmpLt %d 0
+        If $dw_neg
+          _ = Call 31(15)
+          $dw_a0 = CmpEq %any 0
+          If $dw_a0
+            Return 0
+          End
+          Return -1
+        End
+        $dw_z = CmpEq %d 0
+        If $dw_z
+          $dw_a1 = CmpEq %any 1
+          If $dw_a1
+            Return 2
+          End
+          Return 1
+        End
+        %s = Call 34(0, %d, %deadline)
+        $dw_sok = CmpEq %s 1
+        If $dw_sok
+          %any = 1
+          Br 1
+        End
+        $dw_sn = CmpEq %s 0
+        If $dw_sn
+          $dw_a2 = CmpEq %any 0
+          If $dw_a2
+            Return 0
+          End
+        End
+        Return -1
+      End
+    End
+    Br 0
+  End
+End
+Return -1
+End 0
+
+# 36: feed_from_socket(sess, deadline)
+#   Reads ciphertext from socket into tls.cipher and feeds it to rbio. 1 ok, -1 fail.
+Func 36
+local %sess = 0
+local %deadline = 1
+local %chunk0 = 2
+local %n = 3
+local %f = 4
+local %w = 5
+
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $ffs_c = CmpLt %chunk0 1000000
+        $ffs_nc = MaskNot $ffs_c
+        BrIf $ffs_nc 1
+        %chunk0 = Add %chunk0 1
+        $ffs_fd = RegionLoad i64x1 2 2
+        %n = SysRead $ffs_fd 4 0 65536
+        $ffs_pos = CmpGt %n 0
+        If $ffs_pos
+          $ffs_now = SysClockGettime 1
+          $ffs_exp = CmpGt $ffs_now %deadline
+          If $ffs_exp
+            _ = Call 31(3)
+            Return -1
+          End
+          %f = Call tls::feed_ciphertext(%sess, 0, %n)
+          $ffs_eq = CmpEq %f %n
+          $ffs_neq = MaskNot $ffs_eq
+          If $ffs_neq
+            _ = Call 31(15)
+            Return -1
+          End
+          Return 1
+        End
+        $ffs_eof = CmpEq %n 0
+        If $ffs_eof
+          _ = Call 31(4)
+          Return -1
+        End
+        $ffs_eintr = CmpEq %n -4
+        If $ffs_eintr
+          Br 1
+        End
+        $ffs_ea = CmpEq %n -11
+        $ffs_nea = MaskNot $ffs_ea
+        If $ffs_nea
+          _ = Call 31(7)
+          Return -1
+        End
+        %w = Call 33(1, %deadline)
+        $ffs_wok = CmpEq %w 1
+        $ffs_wnok = MaskNot $ffs_wok
+        If $ffs_wnok
+          Return -1
+        End
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+Return -1
+End 0
+
+# 37: tls_send(tx_off, n, deadline)
+#   Encrypts and sends n bytes from pg.tx[tx_off..].
+#   1 all sent, 0 nothing left client, -1 partly sent.
+Func 37
+local %off = 0
+local %n = 1
+local %deadline = 2
+local %sess = 3
+local %pos = 4
+local %any = 5
+local %chunk0 = 6
+local %rem = 7
+local %chunk = 8
+local %i = 9
+local %w = 10
+local %dr = 11
+local %f = 12
+
+$ts_sp = RegionLoad i64x1 2 54
+%sess = Sub $ts_sp 1
+%pos = 0
+%any = 0
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $ts_c = CmpLt %chunk0 1000000
+        $ts_nc = MaskNot $ts_c
+        BrIf $ts_nc 1
+        %chunk0 = Add %chunk0 1
+        $ts_more = CmpLt %pos %n
+        $ts_done = MaskNot $ts_more
+        BrIf $ts_done 3
+        %rem = Sub %n %pos
+        %chunk = %rem
+        $ts_big = CmpGt %chunk 16384
+        If $ts_big
+          %chunk = 16384
+        End
+        %i = 0
+        Block
+          Loop proof=1
+            $ts_ci = CmpLt %i %chunk
+            $ts_nci = MaskNot $ts_ci
+            BrIf $ts_nci 1
+            $ts_src = Add %off %pos
+            $ts_s2 = Add $ts_src %i
+            $ts_b = RegionLoad u8x1 0 $ts_s2
+            RegionStore u8x1 5 %i $ts_b
+            %i = Add %i 1
+            Br 0
+          End
+        End
+        %w = Call tls::write_plain(%sess, 0, %chunk)
+        # Zeroize tls.plain[0..chunk) immediately.
+        %i = 0
+        Block
+          Loop proof=1
+            $ts_zi = CmpLt %i %chunk
+            $ts_nzi = MaskNot $ts_zi
+            BrIf $ts_nzi 1
+            $ts_zb = Cast u8x1 0
+            RegionStore u8x1 5 %i $ts_zb
+            %i = Add %i 1
+            Br 0
+          End
+        End
+        $ts_wneg = CmpLt %w 0
+        If $ts_wneg
+          _ = Call 31(15)
+          $ts_a0 = CmpEq %any 0
+          If $ts_a0
+            Return 0
+          End
+          Return -1
+        End
+        $ts_wpos = CmpGt %w 0
+        If $ts_wpos
+          %pos = Add %pos %w
+          %dr = Call 35(%sess, %deadline)
+          $ts_dr2 = CmpEq %dr 2
+          If $ts_dr2
+            %any = 1
+          End
+          $ts_drok = CmpGt %dr 0
+          $ts_drbad = MaskNot $ts_drok
+          If $ts_drbad
+            $ts_dr0 = CmpEq %dr 0
+            If $ts_dr0
+              $ts_a1 = CmpEq %any 0
+              If $ts_a1
+                Return 0
+              End
+            End
+            Return -1
+          End
+          Br 1
+        End
+        # w == 0 (WANT_READ / WANT_WRITE)
+        %dr = Call 35(%sess, %deadline)
+        $ts_dr2b = CmpEq %dr 2
+        If $ts_dr2b
+          %any = 1
+        End
+        $ts_drokb = CmpGt %dr 0
+        $ts_drbadb = MaskNot $ts_drokb
+        If $ts_drbadb
+          $ts_dr0b = CmpEq %dr 0
+          If $ts_dr0b
+            $ts_a2 = CmpEq %any 0
+            If $ts_a2
+              Return 0
+            End
+          End
+          Return -1
+        End
+        %f = Call 36(%sess, %deadline)
+        $ts_fbad = CmpLt %f 0
+        If $ts_fbad
+          $ts_a3 = CmpEq %any 0
+          If $ts_a3
+            Return 0
+          End
+          Return -1
+        End
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+Return 1
+End 0
+
+# 38: drive(deadline)
+#   Runs the current exchange over TLS until ReadyForQuery.
+Func 38
+local %deadline = 0
+local %n = 1
+local %chunk0 = 2
+local %r = 3
+local %count = 4
+local %have = 5
+local %want = 6
+local %sess = 7
+local %m = 8
+local %i = 9
+local %dr = 10
+local %f = 11
+
+$drv_sp = RegionLoad i64x1 2 54
+%sess = Sub $drv_sp 1
+%n = 0
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $drv_c = CmpLt %chunk0 1000000
+        $drv_nc = MaskNot $drv_c
+        BrIf $drv_nc 1
+        %chunk0 = Add %chunk0 1
+        %r = Call pg_core::feed(%n)
+        %n = 0
+        $drv_done = CmpEq %r 1
+        If $drv_done
+          Return 0
+        End
+        $drv_err = CmpLt %r 0
+        If $drv_err
+          Return -1
+        End
+        $drv_send = CmpEq %r 2
+        If $drv_send
+          %count = RegionLoad i64x1 2 32
+          RegionStore i64x1 2 32 0
+          $drv_off = RegionLoad i64x1 2 31
+          $drv_s = Call 37($drv_off, %count, %deadline)
+          $drv_sok = CmpEq $drv_s 1
+          $drv_snok = MaskNot $drv_sok
+          If $drv_snok
+            Return -1
+          End
+          Br 1
+        End
+        %have = RegionLoad i64x1 2 6
+        $drv_rxlen = RegionLen i64x1 1
+        %want = Sub $drv_rxlen %have
+        $drv_full = CmpLt %want 1
+        If $drv_full
+          _ = Call 31(6)
+          Return -1
+        End
+        $drv_cap = CmpGt %want 65536
+        If $drv_cap
+          %want = 65536
+        End
+        %m = Call tls::read_plain(%sess, 0, %want)
+        $drv_mpos = CmpGt %m 0
+        If $drv_mpos
+          %i = 0
+          Block
+            Loop proof=1
+              $drv_ci = CmpLt %i %m
+              $drv_nci = MaskNot $drv_ci
+              BrIf $drv_nci 1
+              $drv_b = RegionLoad u8x1 5 %i
+              $drv_dst = Add %have %i
+              RegionStore u8x1 1 $drv_dst $drv_b
+              %i = Add %i 1
+              Br 0
+            End
+          End
+          $drv_now = SysClockGettime 1
+          $drv_exp = CmpGt $drv_now %deadline
+          If $drv_exp
+            _ = Call 31(3)
+            Return -1
+          End
+          %n = %m
+          Br 1
+        End
+        $drv_eof = CmpEq %m -1
+        If $drv_eof
+          _ = Call 31(4)
+          Return -1
+        End
+        $drv_merr = CmpLt %m -1
+        If $drv_merr
+          _ = Call 31(15)
+          Return -1
+        End
+        %dr = Call 35(%sess, %deadline)
+        $drv_drbad = CmpLt %dr 1
+        If $drv_drbad
+          Return -1
+        End
+        %f = Call 36(%sess, %deadline)
+        $drv_fbad = CmpLt %f 0
+        If $drv_fbad
+          Return -1
+        End
+        %n = 0
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+Return -1
+End 0
+
+# 39: open_and_tls(deadline)
+#   Opens TCP socket, sends PostgreSQL SSLRequest, and finishes TLS handshake.
+Func 39
+local %deadline = 0
+local %port = 1
+local %ip = 2
+local %i = 3
+local %j = 4
+local %fd = 5
+local %ep = 6
+local %rc = 7
+local %sc0 = 8
+local %sc1 = 9
+local %n = 10
+local %w = 11
+local %verify = 12
+local %ctx = 13
+local %ca_len = 14
+local %host_len = 15
+local %sess = 16
+local %hs = 17
+local %dr = 18
+
+%port = RegionLoad i64x1 2 19
+%ip = RegionLoad i64x1 2 18
+%i = 0
+Block
+  Loop proof=1
+    $ot_z1 = CmpLt %i 16
+    $ot_nz1 = MaskNot $ot_z1
+    BrIf $ot_nz1 1
+    $ot_a1 = Add 896 %i
+    $ot_b0 = Cast u8x1 0
+    RegionStore u8x1 0 $ot_a1 $ot_b0
+    %i = Add %i 1
+    Br 0
+  End
+End
+$ot_af = Cast u8x1 2
+RegionStore u8x1 0 896 $ot_af
+$ot_p1 = ShrU %port 8
+$ot_pb1 = Cast u8x1 $ot_p1
+RegionStore u8x1 0 898 $ot_pb1
+$ot_p2 = BitAnd %port 255
+$ot_pb2 = Cast u8x1 $ot_p2
+RegionStore u8x1 0 899 $ot_pb2
+%j = 0
+Block
+  Loop proof=1
+    $ot_j1 = CmpLt %j 4
+    $ot_nj1 = MaskNot $ot_j1
+    BrIf $ot_nj1 1
+    $ot_ja = Add 900 %j
+    $ot_jm = Mul %j 8
+    $ot_js = Sub 24 $ot_jm
+    $ot_jr = ShrU %ip $ot_js
+    $ot_jb = BitAnd $ot_jr 255
+    $ot_ju = Cast u8x1 $ot_jb
+    RegionStore u8x1 0 $ot_ja $ot_ju
+    %j = Add %j 1
+    Br 0
+  End
+End
+%fd = SysSocket 2 1 2048
+$ot_fbad = CmpLt %fd 0
+If $ot_fbad
+  Return -1
+End
+%ep = SysEpollCreate 0
+$ot_ebad = CmpLt %ep 0
+If $ot_ebad
+  $ot_cfd = Add %fd 0
+  %rc = SysClose $ot_cfd
+  Return -1
+End
+RegionStore i64x1 2 2 %fd
+RegionStore i64x1 2 3 %ep
+RegionStore i64x1 2 0 2
+$ot_sfd = Add %fd 0
+%rc = SysSetsockopt $ot_sfd 2 1
+$ot_ev = Add 1 0
+$ot_tok = Add %fd 0
+$ot_aep = Add %ep 0
+$ot_op = ConstI64 i64x1 const_i64=1
+_ = CallArg $ot_ev $ot_tok
+%rc = SysEpollCtl $ot_aep $ot_op $ot_tok
+$ot_ecbad = CmpLt %rc 0
+If $ot_ecbad
+  Return -1
+End
+$ot_c1 = Add %fd 0
+$ot_c2 = Add 896 0
+$ot_c3 = Add 16 0
+%rc = SysConnect $ot_c1 0 $ot_c2 $ot_c3
+Block
+  Loop proof=1
+    %sc0 = 0
+    $ot_m30 = CmpEq %rc 0
+    $ot_m31 = MaskNot $ot_m30
+    If $ot_m31
+      $ot_m32 = CmpEq %rc -106
+      $ot_m33 = MaskNot $ot_m32
+      If $ot_m33
+        %sc0 = 1
+      End
+    End
+    $ot_m34 = CmpEq %sc0 1
+    $ot_m35 = MaskNot $ot_m34
+    BrIf $ot_m35 1
+    %sc1 = 0
+    $ot_m36 = CmpEq %rc -115
+    $ot_m37 = MaskNot $ot_m36
+    If $ot_m37
+      $ot_m38 = CmpEq %rc -114
+      $ot_m39 = MaskNot $ot_m38
+      If $ot_m39
+        $ot_m40 = CmpEq %rc -4
+        $ot_m41 = MaskNot $ot_m40
+        If $ot_m41
+          %sc1 = 1
+        End
+      End
+    End
+    $ot_m42 = CmpEq %sc1 1
+    If $ot_m42
+      Return -1
+    End
+    $ot_w = Call 33(4, %deadline)
+    $ot_wok = CmpEq $ot_w 1
+    $ot_wnok = MaskNot $ot_wok
+    If $ot_wnok
+      Return -1
+    End
+    $ot_c4 = Add %fd 0
+    $ot_c5 = Add 896 0
+    $ot_c6 = Add 16 0
+    %rc = SysConnect $ot_c4 0 $ot_c5 $ot_c6
+    Br 0
+  End
+End
+
+# Initialize stdlib/tls regions before SSLRequest / TLS handshake.
+_ = Call 26()
+
+# Send 8-byte PostgreSQL SSLRequest (len=8, code=80877103) and expect 'S'.
+$sr0 = Cast u8x1 0
+RegionStore u8x1 4 0 $sr0
+RegionStore u8x1 4 1 $sr0
+RegionStore u8x1 4 2 $sr0
+$sr3 = Cast u8x1 8
+RegionStore u8x1 4 3 $sr3
+$sr4 = Cast u8x1 4
+RegionStore u8x1 4 4 $sr4
+$sr5 = Cast u8x1 210
+RegionStore u8x1 4 5 $sr5
+$sr6 = Cast u8x1 22
+RegionStore u8x1 4 6 $sr6
+$sr7 = Cast u8x1 47
+RegionStore u8x1 4 7 $sr7
+%rc = Call 34(0, 8, %deadline)
+$ot_srok = CmpEq %rc 1
+$ot_srnok = MaskNot $ot_srok
+If $ot_srnok
+  Return -1
+End
+Block
+  Loop proof=1
+    $ot_rfd = RegionLoad i64x1 2 2
+    %n = SysRead $ot_rfd 4 0 1
+    $ot_r1 = CmpEq %n 1
+    If $ot_r1
+      Br 2
+    End
+    $ot_r0 = CmpEq %n 0
+    If $ot_r0
+      _ = Call 31(4)
+      Return -1
+    End
+    $ot_reintr = CmpEq %n -4
+    If $ot_reintr
+      Br 1
+    End
+    $ot_rea = CmpEq %n -11
+    $ot_rnea = MaskNot $ot_rea
+    If $ot_rnea
+      _ = Call 31(7)
+      Return -1
+    End
+    %w = Call 33(1, %deadline)
+    $ot_rwok = CmpEq %w 1
+    $ot_rwnok = MaskNot $ot_rwok
+    If $ot_rwnok
+      Return -1
+    End
+    Br 0
+  End
+End
+$ot_reply_u = RegionLoad u8x1 4 0
+$ot_reply = Cast $ot_reply_u
+$ot_isN = CmpEq $ot_reply 78
+If $ot_isN
+  _ = Call 31(14)
+  Return -1
+End
+$ot_isS = CmpEq $ot_reply 83
+$ot_notS = MaskNot $ot_isS
+If $ot_notS
+  _ = Call 31(5)
+  Return -1
+End
+
+# Create OpenSSL client context and session.
+$ot_nv = RegionLoad i64x1 2 51
+%verify = Sub 1 $ot_nv
+%ctx = Call tls::ctx_client_new(%verify)
+$ot_cbad = CmpLt %ctx 0
+If $ot_cbad
+  _ = Call 31(15)
+  Return -1
+End
+$ot_cp1 = Add %ctx 1
+RegionStore i64x1 2 53 $ot_cp1
+%ca_len = RegionLoad i64x1 2 56
+$ot_hca = CmpGt %ca_len 0
+If $ot_hca
+  %rc = Call tls::ctx_load_ca_file(%ctx, 256, %ca_len)
+  $ot_cabad = CmpLt %rc 0
+  If $ot_cabad
+    _ = Call 31(15)
+    Return -1
+  End
+End
+%host_len = RegionLoad i64x1 2 55
+%sess = Call tls::session_new(%ctx, 0, 0, %host_len)
+$ot_sbad = CmpLt %sess 0
+If $ot_sbad
+  _ = Call 31(15)
+  Return -1
+End
+$ot_sp1 = Add %sess 1
+RegionStore i64x1 2 54 $ot_sp1
+
+# Run TLS handshake under the connect deadline.
+Block
+  Loop proof=1
+    $ot_now = SysClockGettime 1
+    $ot_exp = CmpGt $ot_now %deadline
+    If $ot_exp
+      _ = Call 31(3)
+      Return -1
+    End
+    %hs = Call tls::handshake_step(%sess)
+    $ot_hbad = CmpLt %hs 0
+    If $ot_hbad
+      _ = Call 31(15)
+      Return -1
+    End
+    %dr = Call 35(%sess, %deadline)
+    $ot_drbad = CmpLt %dr 1
+    If $ot_drbad
+      Return -1
+    End
+    $ot_hd = CmpEq %hs 1
+    If $ot_hd
+      Return 0
+    End
+    %rc = Call 36(%sess, %deadline)
+    $ot_feedbad = CmpLt %rc 0
+    If $ot_feedbad
+      Return -1
+    End
+    Br 0
+  End
+End
+Return -1
+End 0
+
+# 40: auth_failure()
+Func 40
+local %c = 0
+local %sc0 = 1
+local %p = 2
+local %sc1 = 3
+local %sc2 = 4
+
+%c = RegionLoad i64x1 2 1
+%sc0 = 1
+$af_m1 = CmpEq %c 10
+$af_m2 = MaskNot $af_m1
+If $af_m2
+  $af_m3 = CmpEq %c 11
+  $af_m4 = MaskNot $af_m3
+  If $af_m4
+    $af_m5 = CmpEq %c 12
+    $af_m6 = MaskNot $af_m5
+    If $af_m6
+      %sc0 = 0
+    End
+  End
+End
+$af_m7 = CmpEq %sc0 1
+If $af_m7
+  Return 1
+End
+%p = RegionLoad i64x1 2 11
+%sc1 = 0
+$af_m8 = CmpEq %c 8
+If $af_m8
+  $af_m9 = CmpLt %p 0
+  $af_m10 = MaskNot $af_m9
+  If $af_m10
+    %sc1 = 1
+  End
+End
+$af_m11 = CmpEq %sc1 1
+If $af_m11
+  %sc2 = 0
+  $af_u13 = RegionLoad u8x1 1 %p
+  $af_t12 = Cast $af_u13
+  $af_m14 = CmpEq $af_t12 50
+  If $af_m14
+    $af_t16 = Add %p 1
+    $af_u17 = RegionLoad u8x1 1 $af_t16
+    $af_t15 = Cast $af_u17
+    $af_m18 = CmpEq $af_t15 56
+    If $af_m18
+      %sc2 = 1
+    End
+  End
+  $af_m19 = CmpEq %sc2 1
+  If $af_m19
+    Return 1
+  End
+End
+Return 0
+End 0
+
+# 41: pg::connect()
+Func pg::connect
+local %sc0 = 0
+local %deadline = 1
+local %count = 2
+local %sc1 = 3
+
+$con_st = RegionLoad i64x1 2 0
+$con_m2 = CmpEq $con_st 0
+$con_m3 = MaskNot $con_m2
+If $con_m3
+  Return -2
+End
+%sc0 = 1
+$con_t4 = RegionLoad i64x1 2 19
+$con_m5 = CmpEq $con_t4 0
+$con_m6 = MaskNot $con_m5
+If $con_m6
+  $con_t7 = RegionLoad i64x1 2 20
+  $con_m8 = CmpEq $con_t7 0
+  $con_m9 = MaskNot $con_m8
+  If $con_m9
+    %sc0 = 0
+  End
+End
+$con_m10 = CmpEq %sc0 1
+If $con_m10
+  Return -1
+End
+RegionStore i64x1 2 1 0
+RegionStore i64x1 2 11 -1
+RegionStore i64x1 2 12 -1
+$con_t11 = SysClockGettime 1
+$con_t13 = RegionLoad i64x1 2 16
+$con_t12 = Mul $con_t13 1000000
+%deadline = Add $con_t11 $con_t12
+$con_t14 = Call 39(%deadline)
+$con_m15 = CmpEq $con_t14 0
+$con_m16 = MaskNot $con_m15
+If $con_m16
+  $con_t17 = RegionLoad i64x1 2 1
+  $con_m18 = CmpEq $con_t17 0
+  If $con_m18
+    _ = Call 31(7)
+  End
+  _ = Call 30()
+  Return -4
+End
+$con_t19 = SysClockGettime 1
+%count = Call pg_core::start($con_t19)
+%sc1 = 1
+$con_t21 = Call pg_core::send_off()
+$con_t20 = Call 37($con_t21, %count, %deadline)
+$con_m22 = CmpEq $con_t20 1
+$con_m23 = MaskNot $con_m22
+$con_m24 = MaskNot $con_m23
+If $con_m24
+  $con_t25 = Call 38(%deadline)
+  $con_m26 = CmpEq $con_t25 0
+  $con_m27 = MaskNot $con_m26
+  $con_m28 = MaskNot $con_m27
+  If $con_m28
+    %sc1 = 0
+  End
+End
+$con_m29 = CmpEq %sc1 1
+If $con_m29
+  _ = Call 30()
+  $con_t30 = Call 40()
+  $con_m31 = CmpEq $con_t30 1
+  If $con_m31
+    Return -7
+  End
+  Return -4
+End
+$con_t33 = RegionLoad i64x1 2 4
+$con_t32 = Add $con_t33 1
+RegionStore i64x1 2 4 $con_t32
+RegionStore i64x1 2 0 1
+Return 0
+End 0
+
+# 42: pg::close()
+Func pg::close
+local %count = 0
+local %rc = 1
+local %dl = 2
+local %sp = 3
+local %sess = 4
+
+$cls_st = RegionLoad i64x1 2 0
+$cls_m2 = CmpEq $cls_st 1
+If $cls_m2
+  %count = Call pg_core::fixed(3)
+  $cls_now = SysClockGettime 1
+  %dl = Add $cls_now 100000000
+  %rc = Call 37(4608, %count, %dl)
+  %sp = RegionLoad i64x1 2 54
+  $cls_hs = CmpGt %sp 0
+  If $cls_hs
+    %sess = Sub %sp 1
+    %rc = Call tls::shutdown(%sess)
+    %rc = Call 35(%sess, %dl)
+  End
+End
+_ = Call 30()
+RegionStore i64x1 2 1 0
+Return 0
+End 0
+
+# 43: alive()
+#   Non-blocking check for idle messages (or TLS NewSessionTicket / close_notify).
+Func 43
+local %chunk0 = 0
+local %sess = 1
+local %have = 2
+local %want = 3
+local %m = 4
+local %i = 5
+local %n = 6
+local %f = 7
+
+_ = Call pg_core::exchange(0)
+$al_sp = RegionLoad i64x1 2 54
+%sess = Sub $al_sp 1
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $al_c = CmpLt %chunk0 1000000
+        $al_nc = MaskNot $al_c
+        BrIf $al_nc 1
+        %chunk0 = Add %chunk0 1
+        %have = RegionLoad i64x1 2 6
+        $al_rxlen = RegionLen i64x1 1
+        %want = Sub $al_rxlen %have
+        $al_full = CmpLt %want 1
+        If $al_full
+          _ = Call 31(6)
+          Return -1
+        End
+        $al_cap = CmpGt %want 65536
+        If $al_cap
+          %want = 65536
+        End
+        %m = Call tls::read_plain(%sess, 0, %want)
+        $al_mpos = CmpGt %m 0
+        If $al_mpos
+          %i = 0
+          Block
+            Loop proof=1
+              $al_ci = CmpLt %i %m
+              $al_nci = MaskNot $al_ci
+              BrIf $al_nci 1
+              $al_b = RegionLoad u8x1 5 %i
+              $al_dst = Add %have %i
+              RegionStore u8x1 1 $al_dst $al_b
+              %i = Add %i 1
+              Br 0
+            End
+          End
+          $al_fr = Call pg_core::feed(%m)
+          $al_fbad = CmpLt $al_fr 0
+          If $al_fbad
+            Return -1
+          End
+          Br 1
+        End
+        $al_meof = CmpEq %m -1
+        If $al_meof
+          _ = Call 31(4)
+          Return -1
+        End
+        $al_merr = CmpLt %m -1
+        If $al_merr
+          _ = Call 31(15)
+          Return -1
+        End
+        $al_fd = RegionLoad i64x1 2 2
+        %n = SysRead $al_fd 4 0 65536
+        $al_ea = CmpEq %n -11
+        If $al_ea
+          Return 0
+        End
+        $al_eintr = CmpEq %n -4
+        If $al_eintr
+          Br 1
+        End
+        $al_eof = CmpEq %n 0
+        If $al_eof
+          _ = Call 31(4)
+          Return -1
+        End
+        $al_nerr = CmpLt %n 0
+        If $al_nerr
+          _ = Call 31(7)
+          Return -1
+        End
+        %f = Call tls::feed_ciphertext(%sess, 0, %n)
+        $al_feq = CmpEq %f %n
+        $al_fneq = MaskNot $al_feq
+        If $al_fneq
+          _ = Call 31(15)
+          Return -1
+        End
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+Return -1
+End 0
+
+# 44: round(off, n, deadline)
+Func 44
+local %off = 0
+local %n = 1
+local %deadline = 2
+local %s = 3
+
+%s = Call 37(%off, %n, %deadline)
+$rnd_m1 = CmpEq %s 1
+$rnd_m2 = MaskNot $rnd_m1
+If $rnd_m2
+  _ = Call 30()
+  $rnd_m3 = CmpEq %s 0
+  If $rnd_m3
+    Return -5
+  End
+  Return -6
+End
+$rnd_t4 = Call 38(%deadline)
+$rnd_m5 = CmpEq $rnd_t4 0
+$rnd_m6 = MaskNot $rnd_m5
+If $rnd_m6
+  _ = Call 30()
+  $rnd_t7 = RegionLoad i64x1 2 1
+  $rnd_m8 = CmpEq $rnd_t7 6
+  If $rnd_m8
+    Return -3
+  End
+  Return -6
+End
+Return 0
+End 0
+
+# 45: ready()
+Func 45
+
+$rdy_t1 = RegionLoad i64x1 2 0
+$rdy_m2 = CmpEq $rdy_t1 1
+$rdy_m3 = MaskNot $rdy_m2
+If $rdy_m3
+  _ = Call 31(1)
+  Return -2
+End
+$rdy_t4 = Call 43()
+$rdy_m5 = CmpEq $rdy_t4 0
+$rdy_m6 = MaskNot $rdy_m5
+If $rdy_m6
+  _ = Call 30()
+  Return -5
+End
+Return 0
+End 0
+
+# 46: deadline()
+Func 46
+
+$dl_t2 = SysClockGettime 1
+$dl_t5 = RegionLoad i64x1 2 17
+$dl_t4 = Add $dl_t5 500
+$dl_t3 = Mul $dl_t4 1000000
+$dl_t1 = Add $dl_t2 $dl_t3
+Return $dl_t1
+End 0
+
+# 47: prepare(id, deadline)
+Func 47
+local %id = 0
+local %deadline = 1
+local %r = 2
+
+_ = Call pg_core::describing(%id)
+_ = Call pg_core::exchange(2)
+$prp_t1 = Call pg_core::prepare_off(%id)
+$prp_t2 = Call pg_core::prepare_len(%id)
+%r = Call 44($prp_t1, $prp_t2, %deadline)
+$prp_m3 = CmpEq %r -6
+If $prp_m3
+  Return -5
+End
+$prp_m4 = CmpEq %r 0
+$prp_m5 = MaskNot $prp_m4
+If $prp_m5
+  Return %r
+End
+$prp_t6 = RegionLoad i64x1 2 15
+$prp_m7 = CmpEq $prp_t6 0
+$prp_m8 = MaskNot $prp_m7
+If $prp_m8
+  Return -8
+End
+_ = Call pg_core::mark_prepared(%id)
+Return 0
+End 0
+
+# 48: pg::exec()
+Func pg::exec
+local %id = 0
+local %r = 1
+local %deadline = 2
+local %count = 3
+
+%id = Call pg_core::check_bound()
+$ex_m1 = CmpLt %id 0
+If $ex_m1
+  Return %id
+End
+%r = Call 45()
+$ex_m2 = CmpEq %r 0
+$ex_m3 = MaskNot $ex_m2
+If $ex_m3
+  Return %r
+End
+%deadline = Call 46()
+$ex_t4 = Call pg_core::prepared(%id)
+$ex_m5 = CmpEq $ex_t4 0
+If $ex_m5
+  %r = Call 47(%id, %deadline)
+  $ex_m6 = CmpEq %r 0
+  $ex_m7 = MaskNot $ex_m6
+  If $ex_m7
+    RegionStore i64x1 2 28 -1
+    Return %r
+  End
+End
+%count = Call pg_core::finish_bind()
+_ = Call pg_core::exchange(3)
+$ex_t8 = Call pg_core::send_off()
+%r = Call 44($ex_t8, %count, %deadline)
+$ex_m9 = CmpEq %r 0
+$ex_m10 = MaskNot $ex_m9
+If $ex_m10
+  Return %r
+End
+$ex_t11 = RegionLoad i64x1 2 15
+$ex_m12 = CmpEq $ex_t11 0
+$ex_m13 = MaskNot $ex_m12
+If $ex_m13
+  _ = Call pg_core::forget_if_stale(%id)
+  Return -8
+End
+$ex_t14 = RegionLoad i64x1 2 10
+Return $ex_t14
+End 0
+
+# 49: query(off, n)
+Func 49
+local %off = 0
+local %n = 1
+local %r = 2
+
+_ = Call pg_core::exchange(4)
+$qry_t1 = Call 46()
+%r = Call 44(%off, %n, $qry_t1)
+$qry_m2 = CmpEq %r 0
+$qry_m3 = MaskNot $qry_m2
+If $qry_m3
+  Return %r
+End
+$qry_t4 = RegionLoad i64x1 2 15
+$qry_m5 = CmpEq $qry_t4 0
+$qry_m6 = MaskNot $qry_m5
+If $qry_m6
+  Return -8
+End
+$qry_t7 = RegionLoad i64x1 2 10
+Return $qry_t7
+End 0
+
+# 50: pg::run_simple()
+Func pg::run_simple
+local %r = 0
+local %count = 1
+
+%r = Call 45()
+$rs_m1 = CmpEq %r 0
+$rs_m2 = MaskNot $rs_m1
+If $rs_m2
+  Return %r
+End
+%count = Call pg_core::simple_len()
+$rs_m3 = CmpEq %count 0
+If $rs_m3
+  Return -2
+End
+$rs_t5 = Call pg_core::send_off()
+$rs_t4 = Call 49($rs_t5, %count)
+Return $rs_t4
+End 0
+
+# 51: control(which)
+Func 51
+local %which = 0
+local %r = 1
+local %inside = 2
+local %want = 3
+local %count = 4
+local %sc0 = 5
+
+%r = Call 45()
+$ctl_m1 = CmpEq %r 0
+$ctl_m2 = MaskNot $ctl_m1
+If $ctl_m2
+  Return %r
+End
+%inside = 0
+$ctl_t3 = RegionLoad i64x1 2 8
+$ctl_m4 = CmpEq $ctl_t3 0
+$ctl_m5 = MaskNot $ctl_m4
+If $ctl_m5
+  %inside = 1
+End
+%want = 1
+$ctl_m6 = CmpEq %which 0
+If $ctl_m6
+  %want = 0
+End
+$ctl_m7 = CmpEq %inside %want
+$ctl_m8 = MaskNot $ctl_m7
+If $ctl_m8
+  _ = Call 31(2)
+  Return -2
+End
+%count = Call pg_core::fixed(%which)
+%r = Call 49(4608, %count)
+$ctl_m9 = CmpLt %r 0
+If $ctl_m9
+  Return %r
+End
+%sc0 = 0
+$ctl_m10 = CmpEq %which 1
+If $ctl_m10
+  $ctl_t11 = RegionLoad i64x1 2 39
+  $ctl_m12 = CmpEq $ctl_t11 1
+  If $ctl_m12
+    %sc0 = 1
+  End
+End
+$ctl_m13 = CmpEq %sc0 1
+If $ctl_m13
+  _ = Call 31(2)
+  Return -9
+End
+Return 0
+End 0
+
+# 52: pg::tx_begin()
+Func pg::tx_begin
+
+$tb_t1 = Call 51(0)
+Return $tb_t1
+End 0
+
+# 53: pg::tx_commit()
+Func pg::tx_commit
+
+$tc_t1 = Call 51(1)
+Return $tc_t1
+End 0
+
+# 54: pg::tx_rollback()
+Func pg::tx_rollback
+
+$tr_t1 = Call 51(2)
+Return $tr_t1
+End 0

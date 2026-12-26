@@ -1,0 +1,1843 @@
+# link: pg/pg.rul pg/pg_net.rul
+#
+# Failure paths of the `pg` package against pg/tests/fake_server.py: bad logins,
+# broken messages, one byte at a time, timeouts and lost connections.
+# main returns 0.
+
+cap NET|CLOCK|DIVERGE
+default fg=1 pol=simd
+
+import region pg.tx 0
+import region pg.rx 1
+import region pg.st 2
+
+import func pg::begin 0
+import func pg::cause 1
+import func pg::close 2
+import func pg::col_bool 3
+import func pg::col_f64 4
+import func pg::col_i64 5
+import func pg::col_len 6
+import func pg::col_off 7
+import func pg::config 8
+import func pg::connect 9
+import func pg::exec 10
+import func pg::init 11
+import func pg::message 12
+import func pg::next_row 13
+import func pg::p_text 14
+import func pg::run_simple 15
+import func pg::set_addr 16
+import func pg::set_login 17
+import func pg::set_seed 18
+import func pg::simple 19
+import func pg::sqlstate 20
+import func pg::state 21
+import func pg::stmt 22
+import func pg::tx_begin 23
+import func pg::tx_commit 24
+export func test::main 57
+
+# Every loop is bounded by proof 1.
+proof 1 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
+
+proof auto rule=region_decl target=0 lo=0 hi=70000000 witness=u8:plain
+proof auto rule=region_decl target=1 lo=0 hi=268435456 witness=u8:plain
+proof auto rule=region_decl target=2 lo=0 hi=16384 witness=i64:plain
+proof auto rule=func_sig target=0 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=1 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=2 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=3 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=4 lo=1 hi=i64 witness=f64
+proof auto rule=func_sig target=5 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=6 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=7 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=8 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=9 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=10 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=11 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=12 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=13 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=14 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=15 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=16 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=17 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=18 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=19 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=20 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=21 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=22 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=23 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=24 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=25 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=26 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof auto rule=func_sig target=27 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=28 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=29 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=30 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=31 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=32 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=33 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=34 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=35 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=36 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=37 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=38 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=39 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=40 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=41 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=42 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=43 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=44 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=45 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=46 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=47 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=48 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=49 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=50 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=51 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=52 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=53 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=54 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=55 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=56 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=57 lo=0 hi=0 witness=i64
+
+func_region_effect func=0 slots=0,1,2 pre=owned post=owned
+func_region_effect func=1 slots=0,1,2 pre=owned post=owned
+func_region_effect func=2 slots=0,1,2 pre=owned post=owned
+func_region_effect func=3 slots=0,1,2 pre=owned post=owned
+func_region_effect func=4 slots=0,1,2 pre=owned post=owned
+func_region_effect func=5 slots=0,1,2 pre=owned post=owned
+func_region_effect func=6 slots=0,1,2 pre=owned post=owned
+func_region_effect func=7 slots=0,1,2 pre=owned post=owned
+func_region_effect func=8 slots=0,1,2 pre=owned post=owned
+func_region_effect func=9 slots=0,1,2 pre=owned post=owned
+func_region_effect func=10 slots=0,1,2 pre=owned post=owned
+func_region_effect func=11 slots=0,1,2 pre=owned post=owned
+func_region_effect func=12 slots=0,1,2 pre=owned post=owned
+func_region_effect func=13 slots=0,1,2 pre=owned post=owned
+func_region_effect func=14 slots=0,1,2 pre=owned post=owned
+func_region_effect func=15 slots=0,1,2 pre=owned post=owned
+func_region_effect func=16 slots=0,1,2 pre=owned post=owned
+func_region_effect func=17 slots=0,1,2 pre=owned post=owned
+func_region_effect func=18 slots=0,1,2 pre=owned post=owned
+func_region_effect func=19 slots=0,1,2 pre=owned post=owned
+func_region_effect func=20 slots=0,1,2 pre=owned post=owned
+func_region_effect func=21 slots=0,1,2 pre=owned post=owned
+func_region_effect func=22 slots=0,1,2 pre=owned post=owned
+func_region_effect func=23 slots=0,1,2 pre=owned post=owned
+func_region_effect func=24 slots=0,1,2 pre=owned post=owned
+func_region_effect func=25 slots=0,1,2 pre=owned post=owned
+func_region_effect func=26 slots=0,1,2 pre=owned post=owned
+func_region_effect func=27 slots=0,1,2 pre=owned post=owned
+func_region_effect func=28 slots=0,1,2 pre=owned post=owned
+func_region_effect func=29 slots=0,1,2 pre=owned post=owned
+func_region_effect func=30 slots=0,1,2 pre=owned post=owned
+func_region_effect func=31 slots=0,1,2 pre=owned post=owned
+func_region_effect func=32 slots=0,1,2 pre=owned post=owned
+func_region_effect func=33 slots=0,1,2 pre=owned post=owned
+func_region_effect func=34 slots=0,1,2 pre=owned post=owned
+func_region_effect func=35 slots=0,1,2 pre=owned post=owned
+func_region_effect func=36 slots=0,1,2 pre=owned post=owned
+func_region_effect func=37 slots=0,1,2 pre=owned post=owned
+func_region_effect func=38 slots=0,1,2 pre=owned post=owned
+func_region_effect func=39 slots=0,1,2 pre=owned post=owned
+func_region_effect func=40 slots=0,1,2 pre=owned post=owned
+func_region_effect func=41 slots=0,1,2 pre=owned post=owned
+func_region_effect func=42 slots=0,1,2 pre=owned post=owned
+func_region_effect func=43 slots=0,1,2 pre=owned post=owned
+func_region_effect func=44 slots=0,1,2 pre=owned post=owned
+func_region_effect func=45 slots=0,1,2 pre=owned post=owned
+func_region_effect func=46 slots=0,1,2 pre=owned post=owned
+func_region_effect func=47 slots=0,1,2 pre=owned post=owned
+func_region_effect func=48 slots=0,1,2 pre=owned post=owned
+func_region_effect func=49 slots=0,1,2 pre=owned post=owned
+func_region_effect func=50 slots=0,1,2 pre=owned post=owned
+func_region_effect func=51 slots=0,1,2 pre=owned post=owned
+func_region_effect func=52 slots=0,1,2 pre=owned post=owned
+func_region_effect func=53 slots=0,1,2 pre=owned post=owned
+func_region_effect func=54 slots=0,1,2 pre=owned post=owned
+func_region_effect func=55 slots=0,1,2 pre=owned post=owned
+func_region_effect func=56 slots=0,1,2 pre=owned post=owned
+func_region_effect func=57 slots=0,1,2 pre=owned post=owned
+
+# Constant bytes.
+data seg 0 {
+  K_DB = hex "706774657374"
+  K_PGUSER = hex "706f737467726573"
+  K_PGPASS = hex "706770617373"
+  K_EXPECT = hex "05060505050505050505050509090403040505"
+  K_FAKEPASS = hex "66616b6570617373"
+  K_DRIP = hex "64726970"
+  K_DRIPSCRAM = hex "64726970736372616d5f6f6b"
+  K_PLAIN = hex "706c61696e"
+  K_RESET = hex "7265736574"
+  K_FUZZ = hex "66757a7a"
+  U_OK = hex "736372616d5f6f6b"
+  U_BADSIG = hex "736372616d5f626164736967"
+  U_NOFINAL = hex "736372616d5f6e6f66696e616c"
+  U_BADNONCE = hex "736372616d5f6261646e6f6e6365"
+  U_BADSALT = hex "736372616d5f62616473616c74"
+  U_LONGSALT = hex "736372616d5f6c6f6e6773616c74"
+  U_ITER = hex "736372616d5f69746572"
+  U_ZERO = hex "736372616d5f7a65726f69746572"
+  U_MD5 = hex "6d6435"
+  U_GSS = hex "677373"
+  U_OTHER = hex "7361736c6f74686572"
+  U_EARLY = hex "6561726c797265616479"
+  U_AUTHROW = hex "61757468726f77"
+  Q_OK = hex "4f4b"
+  Q_NOISY = hex "4e4f495359"
+  Q_BAD = hex "42414456414c554553"
+  Q_SHORT = hex "53484f5254464c4f4154"
+  Q_LATE = hex "4c415445"
+  Q_FATAL = hex "464154414c"
+  Q_DROP = hex "44524f50"
+  Q_IDLE = hex "49444c45434c4f5345"
+  Q_COMMITS = hex "636f6d6d697473"
+  Q_M = hex "4d"
+  Q_P = hex "50"
+  Q_F = hex "46"
+  Q_G = hex "47"
+}
+
+# tx(off, at, n)
+Func 25
+local %off = 0
+local %at = 1
+local %n = 2
+local %i = 3
+
+%i = 0
+Block
+  Loop proof=1
+    $tx_m1 = CmpLt %i %n
+    $tx_m2 = MaskNot $tx_m1
+    BrIf $tx_m2 1
+    $tx_t3 = Add %off %i
+    $tx_t5 = Add %at %i
+    $tx_u6 = ConstDataLoad u8x1 0 $tx_t5
+    $tx_t4 = Cast $tx_u6
+    $tx_b7 = Cast u8x1 $tx_t4
+    RegionStore u8x1 0 $tx_t3 $tx_b7
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# login(uat, ulen, pat, plen)
+Func 26
+local %uat = 0
+local %ulen = 1
+local %pat = 2
+local %plen = 3
+local %off = 4
+local %rc = 5
+
+%off = Call pg::set_login(%ulen, %plen, 6)
+$login_m1 = CmpLt %off 0
+If $login_m1
+  Return %off
+End
+%rc = Call 25(%off, %uat, %ulen)
+$login_t2 = Add %off %ulen
+%rc = Call 25($login_t2, %pat, %plen)
+$login_t4 = Add %off %ulen
+$login_t3 = Add $login_t4 %plen
+%rc = Call 25($login_t3, 0, 6)
+Return 0
+End 0
+
+# seed()
+Func 27
+local %off = 0
+local %i = 1
+
+%off = Call pg::set_seed(32)
+%i = 0
+Block
+  Loop proof=1
+    $seed_m1 = CmpLt %i 32
+    $seed_m2 = MaskNot $seed_m1
+    BrIf $seed_m2 1
+    $seed_t3 = Add %off %i
+    $seed_t6 = Mul %i 37
+    $seed_t5 = Add $seed_t6 11
+    $seed_t4 = BitAnd $seed_t5 255
+    $seed_b7 = Cast u8x1 $seed_t4
+    RegionStore u8x1 0 $seed_t3 $seed_b7
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return %off
+End 0
+
+# stmt(id, at, n)
+Func 28
+local %id = 0
+local %at = 1
+local %n = 2
+local %off = 3
+local %rc = 4
+
+%off = Call pg::stmt(%id, %n)
+$stmt_m1 = CmpLt %off 0
+If $stmt_m1
+  Return %off
+End
+%rc = Call 25(%off, %at, %n)
+Return 0
+End 0
+
+# sql(at, n)
+Func 29
+local %at = 0
+local %n = 1
+local %off = 2
+local %rc = 3
+
+%off = Call pg::simple(%n)
+$sql_m1 = CmpLt %off 0
+If $sql_m1
+  Return %off
+End
+%rc = Call 25(%off, %at, %n)
+$sql_t2 = Call pg::run_simple()
+Return $sql_t2
+End 0
+
+# text(at, n)
+Func 30
+local %at = 0
+local %n = 1
+local %off = 2
+
+%off = Call pg::p_text(%n)
+$text_m1 = CmpLt %off 0
+If $text_m1
+  Return %off
+End
+$text_t2 = Call 25(%off, %at, %n)
+Return $text_t2
+End 0
+
+# rxeq(off, at, n)
+Func 31
+local %off = 0
+local %at = 1
+local %n = 2
+local %i = 3
+
+%i = 0
+Block
+  Loop proof=1
+    $rxeq_m1 = CmpLt %i %n
+    $rxeq_m2 = MaskNot $rxeq_m1
+    BrIf $rxeq_m2 1
+    $rxeq_t4 = Add %off %i
+    $rxeq_u5 = RegionLoad u8x1 1 $rxeq_t4
+    $rxeq_t3 = Cast $rxeq_u5
+    $rxeq_t7 = Add %at %i
+    $rxeq_u8 = ConstDataLoad u8x1 0 $rxeq_t7
+    $rxeq_t6 = Cast $rxeq_u8
+    $rxeq_m9 = CmpEq $rxeq_t3 $rxeq_t6
+    $rxeq_m10 = MaskNot $rxeq_m9
+    If $rxeq_m10
+      Return 0
+    End
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 1
+End 0
+
+# is(c, at, n)
+#   1 when column c holds exactly those bytes.
+Func 32
+local %c = 0
+local %at = 1
+local %n = 2
+
+$is_t1 = Call pg::col_len(%c)
+$is_m2 = CmpEq $is_t1 %n
+$is_m3 = MaskNot $is_m2
+If $is_m3
+  Return 0
+End
+$is_t5 = Call pg::col_off(%c)
+$is_t4 = Call 31($is_t5, %at, %n)
+Return $is_t4
+End 0
+
+# state_is(at)
+#   1 when the last SQL error has that SQLSTATE.
+Func 33
+local %at = 0
+local %p = 1
+
+%p = Call pg::sqlstate()
+$state_is_m1 = CmpLt %p 0
+If $state_is_m1
+  Return 0
+End
+$state_is_t2 = Call 31(%p, %at, 5)
+Return $state_is_t2
+End 0
+
+# run0(id)
+#   Runs a statement without parameters.
+Func 34
+local %id = 0
+local %rc = 1
+
+%rc = Call pg::begin(%id)
+$run0_m1 = CmpEq %rc 0
+$run0_m2 = MaskNot $run0_m1
+If $run0_m2
+  Return %rc
+End
+$run0_t3 = Call pg::exec()
+Return $run0_t3
+End 0
+
+# digits(off, value, width)
+Func 35
+local %off = 0
+local %value = 1
+local %width = 2
+local %v = 3
+local %i = 4
+
+%v = %value
+%i = 0
+Block
+  Loop proof=1
+    $digits_m1 = CmpLt %i %width
+    $digits_m2 = MaskNot $digits_m1
+    BrIf $digits_m2 1
+    $digits_t5 = Add %off %width
+    $digits_t4 = Sub $digits_t5 1
+    $digits_t3 = Sub $digits_t4 %i
+    $digits_t7 = Rem %v 10
+    $digits_t6 = Add 48 $digits_t7
+    $digits_b8 = Cast u8x1 $digits_t6
+    RegionStore u8x1 0 $digits_t3 $digits_b8
+    %v = Div %v 10
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# as(uat, ulen)
+Func 36
+local %uat = 0
+local %ulen = 1
+local %rc = 2
+
+%rc = Call pg::close()
+%rc = Call 26(%uat, %ulen, 39, 8)
+$as_t1 = Call pg::connect()
+Return $as_t1
+End 0
+
+# ok()
+#   A prepared statement returns its row.
+Func 37
+local %sc0 = 0
+local %d_v = 1
+local %sc1 = 2
+
+%sc0 = 1
+$ok_t1 = Call 34(1)
+$ok_m2 = CmpEq $ok_t1 1
+$ok_m3 = MaskNot $ok_m2
+$ok_m4 = MaskNot $ok_m3
+If $ok_m4
+  $ok_t5 = Call pg::next_row()
+  $ok_m6 = CmpEq $ok_t5 1
+  $ok_m7 = MaskNot $ok_m6
+  $ok_m8 = MaskNot $ok_m7
+  If $ok_m8
+    %sc0 = 0
+  End
+End
+$ok_m9 = CmpEq %sc0 1
+If $ok_m9
+  Return 0
+End
+$ok_t10 = Call f64x1 pg::col_f64(1)
+LocalSet f64x1 1 $ok_t10
+%sc1 = 1
+$ok_t11 = Call pg::col_i64(0)
+$ok_m12 = CmpEq $ok_t11 42
+$ok_m13 = MaskNot $ok_m12
+$ok_m14 = MaskNot $ok_m13
+If $ok_m14
+  $ok_d_v15 = LocalGet f64x1 1
+  $ok_c16 = ConstF64 f64x1 const=1.5
+  $ok_m17 = CmpEq f64x1 $ok_d_v15 $ok_c16
+  $ok_m18 = MaskNot $ok_m17
+  $ok_m19 = MaskNot $ok_m18
+  If $ok_m19
+    $ok_t20 = Call pg::next_row()
+    $ok_m21 = CmpEq $ok_t20 0
+    $ok_m22 = MaskNot $ok_m21
+    $ok_m23 = MaskNot $ok_m22
+    If $ok_m23
+      %sc1 = 0
+    End
+  End
+End
+$ok_m24 = CmpEq %sc1 1
+If $ok_m24
+  Return 0
+End
+Return 1
+End 0
+
+# refused(uat, ulen, why)
+Func 38
+local %uat = 0
+local %ulen = 1
+local %why = 2
+local %r = 3
+local %sc0 = 4
+
+%r = Call 36(%uat, %ulen)
+%sc0 = 1
+$refused_m1 = CmpLt %r 0
+$refused_m2 = MaskNot $refused_m1
+$refused_m3 = MaskNot $refused_m2
+If $refused_m3
+  $refused_t4 = Call pg::state()
+  $refused_m5 = CmpEq $refused_t4 0
+  $refused_m6 = MaskNot $refused_m5
+  $refused_m7 = MaskNot $refused_m6
+  If $refused_m7
+    $refused_t8 = Call pg::cause()
+    $refused_m9 = CmpEq $refused_t8 %why
+    $refused_m10 = MaskNot $refused_m9
+    $refused_m11 = MaskNot $refused_m10
+    If $refused_m11
+      %sc0 = 0
+    End
+  End
+End
+$refused_m12 = CmpEq %sc0 1
+If $refused_m12
+  Return 0
+End
+Return 1
+End 0
+
+# auth_tests()
+Func 39
+
+$auth_tests_t1 = Call 36(77, 8)
+$auth_tests_m2 = CmpEq $auth_tests_t1 0
+$auth_tests_m3 = MaskNot $auth_tests_m2
+If $auth_tests_m3
+  Return 100
+End
+$auth_tests_t4 = Call 38(85, 12, 11)
+$auth_tests_m5 = CmpEq $auth_tests_t4 1
+$auth_tests_m6 = MaskNot $auth_tests_m5
+If $auth_tests_m6
+  Return 101
+End
+$auth_tests_t7 = Call 38(97, 13, 11)
+$auth_tests_m8 = CmpEq $auth_tests_t7 1
+$auth_tests_m9 = MaskNot $auth_tests_m8
+If $auth_tests_m9
+  Return 102
+End
+$auth_tests_t10 = Call 38(175, 3, 10)
+$auth_tests_m11 = CmpEq $auth_tests_t10 1
+$auth_tests_m12 = MaskNot $auth_tests_m11
+If $auth_tests_m12
+  Return 103
+End
+$auth_tests_t13 = Call 38(178, 3, 10)
+$auth_tests_m14 = CmpEq $auth_tests_t13 1
+$auth_tests_m15 = MaskNot $auth_tests_m14
+If $auth_tests_m15
+  Return 104
+End
+$auth_tests_t16 = Call 38(181, 9, 10)
+$auth_tests_m17 = CmpEq $auth_tests_t16 1
+$auth_tests_m18 = MaskNot $auth_tests_m17
+If $auth_tests_m18
+  Return 105
+End
+Return 0
+End 0
+
+# broken_login_tests()
+Func 40
+
+$broken_login_tests_t1 = Call 38(110, 14, 5)
+$broken_login_tests_m2 = CmpEq $broken_login_tests_t1 1
+$broken_login_tests_m3 = MaskNot $broken_login_tests_m2
+If $broken_login_tests_m3
+  Return 110
+End
+$broken_login_tests_t4 = Call 38(124, 13, 5)
+$broken_login_tests_m5 = CmpEq $broken_login_tests_t4 1
+$broken_login_tests_m6 = MaskNot $broken_login_tests_m5
+If $broken_login_tests_m6
+  Return 111
+End
+$broken_login_tests_t7 = Call 38(137, 14, 5)
+$broken_login_tests_m8 = CmpEq $broken_login_tests_t7 1
+$broken_login_tests_m9 = MaskNot $broken_login_tests_m8
+If $broken_login_tests_m9
+  Return 112
+End
+$broken_login_tests_t10 = Call 38(151, 10, 5)
+$broken_login_tests_m11 = CmpEq $broken_login_tests_t10 1
+$broken_login_tests_m12 = MaskNot $broken_login_tests_m11
+If $broken_login_tests_m12
+  Return 113
+End
+$broken_login_tests_t13 = Call 38(161, 14, 5)
+$broken_login_tests_m14 = CmpEq $broken_login_tests_t13 1
+$broken_login_tests_m15 = MaskNot $broken_login_tests_m14
+If $broken_login_tests_m15
+  Return 114
+End
+$broken_login_tests_t16 = Call 38(190, 10, 5)
+$broken_login_tests_m17 = CmpEq $broken_login_tests_t16 1
+$broken_login_tests_m18 = MaskNot $broken_login_tests_m17
+If $broken_login_tests_m18
+  Return 115
+End
+$broken_login_tests_t19 = Call 38(200, 7, 5)
+$broken_login_tests_m20 = CmpEq $broken_login_tests_t19 1
+$broken_login_tests_m21 = MaskNot $broken_login_tests_m20
+If $broken_login_tests_m21
+  Return 116
+End
+Return 0
+End 0
+
+# noisy()
+Func 41
+local %sc0 = 0
+local %sc1 = 1
+
+%sc0 = 1
+$noisy_t1 = Call 34(2)
+$noisy_m2 = CmpEq $noisy_t1 2
+$noisy_m3 = MaskNot $noisy_m2
+$noisy_m4 = MaskNot $noisy_m3
+If $noisy_m4
+  $noisy_t5 = Call pg::next_row()
+  $noisy_m6 = CmpEq $noisy_t5 1
+  $noisy_m7 = MaskNot $noisy_m6
+  $noisy_m8 = MaskNot $noisy_m7
+  If $noisy_m8
+    $noisy_t9 = Call pg::col_i64(0)
+    $noisy_m10 = CmpEq $noisy_t9 42
+    $noisy_m11 = MaskNot $noisy_m10
+    $noisy_m12 = MaskNot $noisy_m11
+    If $noisy_m12
+      %sc0 = 0
+    End
+  End
+End
+$noisy_m13 = CmpEq %sc0 1
+If $noisy_m13
+  Return 0
+End
+%sc1 = 1
+$noisy_t14 = Call pg::next_row()
+$noisy_m15 = CmpEq $noisy_t14 1
+$noisy_m16 = MaskNot $noisy_m15
+$noisy_m17 = MaskNot $noisy_m16
+If $noisy_m17
+  $noisy_t18 = Call pg::col_i64(0)
+  $noisy_m19 = CmpEq $noisy_t18 42
+  $noisy_m20 = MaskNot $noisy_m19
+  $noisy_m21 = MaskNot $noisy_m20
+  If $noisy_m21
+    $noisy_t22 = Call pg::next_row()
+    $noisy_m23 = CmpEq $noisy_t22 0
+    $noisy_m24 = MaskNot $noisy_m23
+    $noisy_m25 = MaskNot $noisy_m24
+    If $noisy_m25
+      %sc1 = 0
+    End
+  End
+End
+$noisy_m26 = CmpEq %sc1 1
+If $noisy_m26
+  Return 0
+End
+Return 1
+End 0
+
+# split_tests()
+#   One byte at a time gives the same answers.
+Func 42
+local %sc0 = 0
+local %sc1 = 1
+local %sc2 = 2
+
+%sc0 = 1
+$split_tests_t1 = Call 36(63, 5)
+$split_tests_m2 = CmpEq $split_tests_t1 0
+$split_tests_m3 = MaskNot $split_tests_m2
+$split_tests_m4 = MaskNot $split_tests_m3
+If $split_tests_m4
+  $split_tests_t5 = Call 37()
+  $split_tests_m6 = CmpEq $split_tests_t5 1
+  $split_tests_m7 = MaskNot $split_tests_m6
+  $split_tests_m8 = MaskNot $split_tests_m7
+  If $split_tests_m8
+    $split_tests_t9 = Call 41()
+    $split_tests_m10 = CmpEq $split_tests_t9 1
+    $split_tests_m11 = MaskNot $split_tests_m10
+    $split_tests_m12 = MaskNot $split_tests_m11
+    If $split_tests_m12
+      %sc0 = 0
+    End
+  End
+End
+$split_tests_m13 = CmpEq %sc0 1
+If $split_tests_m13
+  Return 200
+End
+%sc1 = 1
+$split_tests_t14 = Call 36(47, 4)
+$split_tests_m15 = CmpEq $split_tests_t14 0
+$split_tests_m16 = MaskNot $split_tests_m15
+$split_tests_m17 = MaskNot $split_tests_m16
+If $split_tests_m17
+  $split_tests_t18 = Call 37()
+  $split_tests_m19 = CmpEq $split_tests_t18 1
+  $split_tests_m20 = MaskNot $split_tests_m19
+  $split_tests_m21 = MaskNot $split_tests_m20
+  If $split_tests_m21
+    $split_tests_t22 = Call 41()
+    $split_tests_m23 = CmpEq $split_tests_t22 1
+    $split_tests_m24 = MaskNot $split_tests_m23
+    $split_tests_m25 = MaskNot $split_tests_m24
+    If $split_tests_m25
+      %sc1 = 0
+    End
+  End
+End
+$split_tests_m26 = CmpEq %sc1 1
+If $split_tests_m26
+  Return 201
+End
+%sc2 = 1
+$split_tests_t27 = Call 36(51, 12)
+$split_tests_m28 = CmpEq $split_tests_t27 0
+$split_tests_m29 = MaskNot $split_tests_m28
+$split_tests_m30 = MaskNot $split_tests_m29
+If $split_tests_m30
+  $split_tests_t31 = Call 37()
+  $split_tests_m32 = CmpEq $split_tests_t31 1
+  $split_tests_m33 = MaskNot $split_tests_m32
+  $split_tests_m34 = MaskNot $split_tests_m33
+  If $split_tests_m34
+    %sc2 = 0
+  End
+End
+$split_tests_m35 = CmpEq %sc2 1
+If $split_tests_m35
+  Return 202
+End
+Return 0
+End 0
+
+# malformed_one(i)
+Func 43
+local %i = 0
+local %off = 1
+local %rc = 2
+local %r = 3
+local %sc0 = 4
+
+$malformed_one_t1 = Call 36(63, 5)
+$malformed_one_m2 = CmpEq $malformed_one_t1 0
+$malformed_one_m3 = MaskNot $malformed_one_m2
+If $malformed_one_m3
+  Return 0
+End
+%off = Call pg::simple(3)
+%rc = Call 25(%off, 262, 1)
+$malformed_one_t4 = Add %off 1
+%rc = Call 35($malformed_one_t4, %i, 2)
+%r = Call pg::run_simple()
+%sc0 = 1
+$malformed_one_m5 = CmpLt %r 0
+$malformed_one_m6 = MaskNot $malformed_one_m5
+$malformed_one_m7 = MaskNot $malformed_one_m6
+If $malformed_one_m7
+  $malformed_one_t8 = Call pg::state()
+  $malformed_one_m9 = CmpEq $malformed_one_t8 0
+  $malformed_one_m10 = MaskNot $malformed_one_m9
+  $malformed_one_m11 = MaskNot $malformed_one_m10
+  If $malformed_one_m11
+    $malformed_one_t12 = Call pg::cause()
+    $malformed_one_t14 = Add 20 %i
+    $malformed_one_u15 = ConstDataLoad u8x1 0 $malformed_one_t14
+    $malformed_one_t13 = Cast $malformed_one_u15
+    $malformed_one_m16 = CmpEq $malformed_one_t12 $malformed_one_t13
+    $malformed_one_m17 = MaskNot $malformed_one_m16
+    $malformed_one_m18 = MaskNot $malformed_one_m17
+    If $malformed_one_m18
+      %sc0 = 0
+    End
+  End
+End
+$malformed_one_m19 = CmpEq %sc0 1
+If $malformed_one_m19
+  Return 0
+End
+$malformed_one_t20 = Call pg::next_row()
+$malformed_one_m21 = CmpEq $malformed_one_t20 0
+$malformed_one_m22 = MaskNot $malformed_one_m21
+If $malformed_one_m22
+  Return 0
+End
+Return 1
+End 0
+
+# malformed_tests()
+Func 44
+local %i = 0
+local %j = 1
+local %off = 2
+local %rc = 3
+local %sc0 = 4
+
+%i = 0
+Block
+  Loop proof=1
+    $malformed_tests_m1 = CmpLt %i 19
+    $malformed_tests_m2 = MaskNot $malformed_tests_m1
+    BrIf $malformed_tests_m2 1
+    $malformed_tests_t3 = Call 43(%i)
+    $malformed_tests_m4 = CmpEq $malformed_tests_t3 1
+    $malformed_tests_m5 = MaskNot $malformed_tests_m4
+    If $malformed_tests_m5
+      $malformed_tests_t6 = Add 300 %i
+      Return $malformed_tests_t6
+    End
+    %i = Add %i 1
+    Br 0
+  End
+End
+%j = 0
+Block
+  Loop proof=1
+    $malformed_tests_m7 = CmpLt %j 4
+    $malformed_tests_m8 = MaskNot $malformed_tests_m7
+    BrIf $malformed_tests_m8 1
+    $malformed_tests_t9 = Call 36(63, 5)
+    $malformed_tests_m10 = CmpEq $malformed_tests_t9 0
+    $malformed_tests_m11 = MaskNot $malformed_tests_m10
+    If $malformed_tests_m11
+      Return 330
+    End
+    %off = Call pg::stmt(9, 2)
+    %rc = Call 25(%off, 263, 1)
+    $malformed_tests_t12 = Add %off 1
+    %rc = Call 35($malformed_tests_t12, %j, 1)
+    %sc0 = 1
+    $malformed_tests_t13 = Call 34(9)
+    $malformed_tests_m14 = CmpEq $malformed_tests_t13 -5
+    $malformed_tests_m15 = MaskNot $malformed_tests_m14
+    $malformed_tests_m16 = MaskNot $malformed_tests_m15
+    If $malformed_tests_m16
+      $malformed_tests_t17 = Call pg::state()
+      $malformed_tests_m18 = CmpEq $malformed_tests_t17 0
+      $malformed_tests_m19 = MaskNot $malformed_tests_m18
+      $malformed_tests_m20 = MaskNot $malformed_tests_m19
+      If $malformed_tests_m20
+        $malformed_tests_t21 = Call pg::cause()
+        $malformed_tests_m22 = CmpEq $malformed_tests_t21 5
+        $malformed_tests_m23 = MaskNot $malformed_tests_m22
+        $malformed_tests_m24 = MaskNot $malformed_tests_m23
+        If $malformed_tests_m24
+          %sc0 = 0
+        End
+      End
+    End
+    $malformed_tests_m25 = CmpEq %sc0 1
+    If $malformed_tests_m25
+      $malformed_tests_t26 = Add 340 %j
+      Return $malformed_tests_t26
+    End
+    %j = Add %j 1
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# value_tests()
+#   Columns that do not hold what is asked for return 0 and set CAUSE_VALUE.
+Func 45
+local %sc0 = 0
+local %c = 1
+local %sc1 = 2
+local %sc2 = 3
+local %sc3 = 4
+local %d_v = 5
+local %sc4 = 6
+
+%sc0 = 1
+$value_tests_t1 = Call 36(63, 5)
+$value_tests_m2 = CmpEq $value_tests_t1 0
+$value_tests_m3 = MaskNot $value_tests_m2
+$value_tests_m4 = MaskNot $value_tests_m3
+If $value_tests_m4
+  $value_tests_t5 = Call 34(3)
+  $value_tests_m6 = CmpEq $value_tests_t5 1
+  $value_tests_m7 = MaskNot $value_tests_m6
+  $value_tests_m8 = MaskNot $value_tests_m7
+  If $value_tests_m8
+    $value_tests_t9 = Call pg::next_row()
+    $value_tests_m10 = CmpEq $value_tests_t9 1
+    $value_tests_m11 = MaskNot $value_tests_m10
+    $value_tests_m12 = MaskNot $value_tests_m11
+    If $value_tests_m12
+      %sc0 = 0
+    End
+  End
+End
+$value_tests_m13 = CmpEq %sc0 1
+If $value_tests_m13
+  Return 400
+End
+%c = 0
+Block
+  Loop proof=1
+    $value_tests_m14 = CmpLt %c 5
+    $value_tests_m15 = MaskNot $value_tests_m14
+    BrIf $value_tests_m15 1
+    %sc1 = 1
+    $value_tests_t16 = Call pg::col_i64(%c)
+    $value_tests_m17 = CmpEq $value_tests_t16 0
+    $value_tests_m18 = MaskNot $value_tests_m17
+    $value_tests_m19 = MaskNot $value_tests_m18
+    If $value_tests_m19
+      $value_tests_t20 = Call pg::cause()
+      $value_tests_m21 = CmpEq $value_tests_t20 13
+      $value_tests_m22 = MaskNot $value_tests_m21
+      $value_tests_m23 = MaskNot $value_tests_m22
+      If $value_tests_m23
+        %sc1 = 0
+      End
+    End
+    $value_tests_m24 = CmpEq %sc1 1
+    If $value_tests_m24
+      Return 401
+    End
+    %c = Add %c 1
+    Br 0
+  End
+End
+%sc2 = 1
+$value_tests_t25 = Call pg::col_bool(3)
+$value_tests_m26 = CmpEq $value_tests_t25 0
+$value_tests_m27 = MaskNot $value_tests_m26
+$value_tests_m28 = MaskNot $value_tests_m27
+If $value_tests_m28
+  $value_tests_t29 = Call pg::col_i64(7)
+  $value_tests_m30 = CmpEq $value_tests_t29 0
+  $value_tests_m31 = MaskNot $value_tests_m30
+  $value_tests_m32 = MaskNot $value_tests_m31
+  If $value_tests_m32
+    $value_tests_t33 = Call pg::col_len(7)
+    $value_tests_m34 = CmpEq $value_tests_t33 -1
+    $value_tests_m35 = MaskNot $value_tests_m34
+    $value_tests_m36 = MaskNot $value_tests_m35
+    If $value_tests_m36
+      %sc2 = 0
+    End
+  End
+End
+$value_tests_m37 = CmpEq %sc2 1
+If $value_tests_m37
+  Return 402
+End
+%sc3 = 1
+$value_tests_t38 = Call 34(4)
+$value_tests_m39 = CmpEq $value_tests_t38 1
+$value_tests_m40 = MaskNot $value_tests_m39
+$value_tests_m41 = MaskNot $value_tests_m40
+If $value_tests_m41
+  $value_tests_t42 = Call pg::next_row()
+  $value_tests_m43 = CmpEq $value_tests_t42 1
+  $value_tests_m44 = MaskNot $value_tests_m43
+  $value_tests_m45 = MaskNot $value_tests_m44
+  If $value_tests_m45
+    %sc3 = 0
+  End
+End
+$value_tests_m46 = CmpEq %sc3 1
+If $value_tests_m46
+  Return 403
+End
+$value_tests_t47 = Call f64x1 pg::col_f64(1)
+LocalSet f64x1 5 $value_tests_t47
+%sc4 = 1
+$value_tests_d_v48 = LocalGet f64x1 5
+$value_tests_d_v49 = LocalGet f64x1 5
+$value_tests_m50 = CmpEq f64x1 $value_tests_d_v48 $value_tests_d_v49
+$value_tests_m51 = MaskNot $value_tests_m50
+If $value_tests_m51
+  $value_tests_t52 = Call pg::cause()
+  $value_tests_m53 = CmpEq $value_tests_t52 13
+  $value_tests_m54 = MaskNot $value_tests_m53
+  $value_tests_m55 = MaskNot $value_tests_m54
+  If $value_tests_m55
+    %sc4 = 0
+  End
+End
+$value_tests_m56 = CmpEq %sc4 1
+If $value_tests_m56
+  Return 404
+End
+Return 0
+End 0
+
+# busy(ms)
+Func 46
+local %ms = 0
+local %end = 1
+local %chunk0 = 2
+
+$busy_t1 = SysClockGettime 1
+$busy_t2 = Mul %ms 1000000
+%end = Add $busy_t1 $busy_t2
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $busy_m3 = CmpLt %chunk0 1000000
+        $busy_m4 = MaskNot $busy_m3
+        BrIf $busy_m4 1
+        %chunk0 = Add %chunk0 1
+        $busy_t5 = SysClockGettime 1
+        $busy_m6 = CmpLt $busy_t5 %end
+        $busy_m7 = MaskNot $busy_m6
+        BrIf $busy_m7 3
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# lost_tests()
+Func 47
+local %sc0 = 0
+local %sc1 = 1
+local %sc2 = 2
+local %sc3 = 3
+local %sc4 = 4
+local %sc5 = 5
+local %sc6 = 6
+local %sc7 = 7
+local %sc8 = 8
+local %sc9 = 9
+
+%sc0 = 1
+$lost_tests_t1 = Call 36(63, 5)
+$lost_tests_m2 = CmpEq $lost_tests_t1 0
+$lost_tests_m3 = MaskNot $lost_tests_m2
+$lost_tests_m4 = MaskNot $lost_tests_m3
+If $lost_tests_m4
+  $lost_tests_t5 = Call 34(5)
+  $lost_tests_m6 = CmpEq $lost_tests_t5 -6
+  $lost_tests_m7 = MaskNot $lost_tests_m6
+  $lost_tests_m8 = MaskNot $lost_tests_m7
+  If $lost_tests_m8
+    %sc0 = 0
+  End
+End
+$lost_tests_m9 = CmpEq %sc0 1
+If $lost_tests_m9
+  Return 500
+End
+%sc1 = 1
+$lost_tests_t10 = Call pg::state()
+$lost_tests_m11 = CmpEq $lost_tests_t10 0
+$lost_tests_m12 = MaskNot $lost_tests_m11
+$lost_tests_m13 = MaskNot $lost_tests_m12
+If $lost_tests_m13
+  $lost_tests_t14 = Call pg::cause()
+  $lost_tests_m15 = CmpEq $lost_tests_t14 3
+  $lost_tests_m16 = MaskNot $lost_tests_m15
+  $lost_tests_m17 = MaskNot $lost_tests_m16
+  If $lost_tests_m17
+    %sc1 = 0
+  End
+End
+$lost_tests_m18 = CmpEq %sc1 1
+If $lost_tests_m18
+  Return 501
+End
+%sc2 = 1
+$lost_tests_t19 = Call pg::connect()
+$lost_tests_m20 = CmpEq $lost_tests_t19 0
+$lost_tests_m21 = MaskNot $lost_tests_m20
+$lost_tests_m22 = MaskNot $lost_tests_m21
+If $lost_tests_m22
+  $lost_tests_t23 = Call 46(500)
+  $lost_tests_m24 = CmpEq $lost_tests_t23 0
+  $lost_tests_m25 = MaskNot $lost_tests_m24
+  $lost_tests_m26 = MaskNot $lost_tests_m25
+  If $lost_tests_m26
+    $lost_tests_t27 = Call 37()
+    $lost_tests_m28 = CmpEq $lost_tests_t27 1
+    $lost_tests_m29 = MaskNot $lost_tests_m28
+    $lost_tests_m30 = MaskNot $lost_tests_m29
+    If $lost_tests_m30
+      %sc2 = 0
+    End
+  End
+End
+$lost_tests_m31 = CmpEq %sc2 1
+If $lost_tests_m31
+  Return 502
+End
+%sc3 = 1
+$lost_tests_t32 = Call 34(6)
+$lost_tests_m33 = CmpEq $lost_tests_t32 -6
+$lost_tests_m34 = MaskNot $lost_tests_m33
+$lost_tests_m35 = MaskNot $lost_tests_m34
+If $lost_tests_m35
+  $lost_tests_t36 = Call pg::state()
+  $lost_tests_m37 = CmpEq $lost_tests_t36 0
+  $lost_tests_m38 = MaskNot $lost_tests_m37
+  $lost_tests_m39 = MaskNot $lost_tests_m38
+  If $lost_tests_m39
+    $lost_tests_t40 = Call pg::cause()
+    $lost_tests_m41 = CmpEq $lost_tests_t40 8
+    $lost_tests_m42 = MaskNot $lost_tests_m41
+    $lost_tests_m43 = MaskNot $lost_tests_m42
+    If $lost_tests_m43
+      %sc3 = 0
+    End
+  End
+End
+$lost_tests_m44 = CmpEq %sc3 1
+If $lost_tests_m44
+  Return 503
+End
+%sc4 = 1
+$lost_tests_t45 = Call pg::connect()
+$lost_tests_m46 = CmpEq $lost_tests_t45 0
+$lost_tests_m47 = MaskNot $lost_tests_m46
+$lost_tests_m48 = MaskNot $lost_tests_m47
+If $lost_tests_m48
+  $lost_tests_t49 = Call 34(7)
+  $lost_tests_m50 = CmpEq $lost_tests_t49 -6
+  $lost_tests_m51 = MaskNot $lost_tests_m50
+  $lost_tests_m52 = MaskNot $lost_tests_m51
+  If $lost_tests_m52
+    $lost_tests_t53 = Call pg::cause()
+    $lost_tests_m54 = CmpEq $lost_tests_t53 4
+    $lost_tests_m55 = MaskNot $lost_tests_m54
+    $lost_tests_m56 = MaskNot $lost_tests_m55
+    If $lost_tests_m56
+      %sc4 = 0
+    End
+  End
+End
+$lost_tests_m57 = CmpEq %sc4 1
+If $lost_tests_m57
+  Return 504
+End
+%sc5 = 1
+$lost_tests_t58 = Call pg::connect()
+$lost_tests_m59 = CmpEq $lost_tests_t58 0
+$lost_tests_m60 = MaskNot $lost_tests_m59
+$lost_tests_m61 = MaskNot $lost_tests_m60
+If $lost_tests_m61
+  $lost_tests_t62 = Call 34(8)
+  $lost_tests_m63 = CmpEq $lost_tests_t62 1
+  $lost_tests_m64 = MaskNot $lost_tests_m63
+  $lost_tests_m65 = MaskNot $lost_tests_m64
+  If $lost_tests_m65
+    $lost_tests_t66 = Call 46(100)
+    $lost_tests_m67 = CmpEq $lost_tests_t66 0
+    $lost_tests_m68 = MaskNot $lost_tests_m67
+    $lost_tests_m69 = MaskNot $lost_tests_m68
+    If $lost_tests_m69
+      %sc5 = 0
+    End
+  End
+End
+$lost_tests_m70 = CmpEq %sc5 1
+If $lost_tests_m70
+  Return 505
+End
+%sc6 = 1
+$lost_tests_t71 = Call 34(8)
+$lost_tests_m72 = CmpEq $lost_tests_t71 -5
+$lost_tests_m73 = MaskNot $lost_tests_m72
+$lost_tests_m74 = MaskNot $lost_tests_m73
+If $lost_tests_m74
+  $lost_tests_t75 = Call pg::state()
+  $lost_tests_m76 = CmpEq $lost_tests_t75 0
+  $lost_tests_m77 = MaskNot $lost_tests_m76
+  $lost_tests_m78 = MaskNot $lost_tests_m77
+  If $lost_tests_m78
+    $lost_tests_t79 = Call pg::cause()
+    $lost_tests_m80 = CmpEq $lost_tests_t79 4
+    $lost_tests_m81 = MaskNot $lost_tests_m80
+    $lost_tests_m82 = MaskNot $lost_tests_m81
+    If $lost_tests_m82
+      %sc6 = 0
+    End
+  End
+End
+$lost_tests_m83 = CmpEq %sc6 1
+If $lost_tests_m83
+  Return 506
+End
+%sc7 = 1
+$lost_tests_t84 = Call pg::connect()
+$lost_tests_m85 = CmpEq $lost_tests_t84 0
+$lost_tests_m86 = MaskNot $lost_tests_m85
+$lost_tests_m87 = MaskNot $lost_tests_m86
+If $lost_tests_m87
+  $lost_tests_t88 = Call pg::tx_begin()
+  $lost_tests_m89 = CmpEq $lost_tests_t88 0
+  $lost_tests_m90 = MaskNot $lost_tests_m89
+  $lost_tests_m91 = MaskNot $lost_tests_m90
+  If $lost_tests_m91
+    $lost_tests_t92 = Call pg::tx_commit()
+    $lost_tests_m93 = CmpEq $lost_tests_t92 -6
+    $lost_tests_m94 = MaskNot $lost_tests_m93
+    $lost_tests_m95 = MaskNot $lost_tests_m94
+    If $lost_tests_m95
+      $lost_tests_t96 = Call pg::state()
+      $lost_tests_m97 = CmpEq $lost_tests_t96 0
+      $lost_tests_m98 = MaskNot $lost_tests_m97
+      $lost_tests_m99 = MaskNot $lost_tests_m98
+      If $lost_tests_m99
+        %sc7 = 0
+      End
+    End
+  End
+End
+$lost_tests_m100 = CmpEq %sc7 1
+If $lost_tests_m100
+  Return 507
+End
+%sc8 = 1
+$lost_tests_t101 = Call pg::tx_commit()
+$lost_tests_m102 = CmpEq $lost_tests_t101 -2
+$lost_tests_m103 = MaskNot $lost_tests_m102
+$lost_tests_m104 = MaskNot $lost_tests_m103
+If $lost_tests_m104
+  $lost_tests_t105 = Call 34(1)
+  $lost_tests_m106 = CmpEq $lost_tests_t105 -2
+  $lost_tests_m107 = MaskNot $lost_tests_m106
+  $lost_tests_m108 = MaskNot $lost_tests_m107
+  If $lost_tests_m108
+    %sc8 = 0
+  End
+End
+$lost_tests_m109 = CmpEq %sc8 1
+If $lost_tests_m109
+  Return 508
+End
+%sc9 = 1
+$lost_tests_t110 = Call pg::connect()
+$lost_tests_m111 = CmpEq $lost_tests_t110 0
+$lost_tests_m112 = MaskNot $lost_tests_m111
+$lost_tests_m113 = MaskNot $lost_tests_m112
+If $lost_tests_m113
+  $lost_tests_t114 = Call 29(255, 7)
+  $lost_tests_m115 = CmpEq $lost_tests_t114 1
+  $lost_tests_m116 = MaskNot $lost_tests_m115
+  $lost_tests_m117 = MaskNot $lost_tests_m116
+  If $lost_tests_m117
+    $lost_tests_t118 = Call pg::next_row()
+    $lost_tests_m119 = CmpEq $lost_tests_t118 1
+    $lost_tests_m120 = MaskNot $lost_tests_m119
+    $lost_tests_m121 = MaskNot $lost_tests_m120
+    If $lost_tests_m121
+      %sc9 = 0
+    End
+  End
+End
+$lost_tests_m122 = CmpEq %sc9 1
+If $lost_tests_m122
+  Return 509
+End
+$lost_tests_t123 = Call pg::col_i64(0)
+$lost_tests_m124 = CmpEq $lost_tests_t123 1
+$lost_tests_m125 = MaskNot $lost_tests_m124
+If $lost_tests_m125
+  Return 510
+End
+Return 0
+End 0
+
+# reset_tests()
+#   A peer that resets in the middle of a large request must not end the process.
+Func 48
+local %n = 0
+local %off = 1
+local %i = 2
+local %chunk0 = 3
+local %r = 4
+local %sc1 = 5
+
+$reset_tests_t1 = Call 36(68, 5)
+$reset_tests_m2 = CmpEq $reset_tests_t1 0
+$reset_tests_m3 = MaskNot $reset_tests_m2
+If $reset_tests_m3
+  Return 600
+End
+%n = 16000000
+%off = Call pg::simple(%n)
+$reset_tests_m4 = CmpLt %off 0
+If $reset_tests_m4
+  Return 601
+End
+%i = 0
+Block
+  Loop proof=1
+    %chunk0 = 0
+    Block
+      Loop proof=1
+        $reset_tests_m5 = CmpLt %chunk0 1000000
+        $reset_tests_m6 = MaskNot $reset_tests_m5
+        BrIf $reset_tests_m6 1
+        %chunk0 = Add %chunk0 1
+        $reset_tests_m7 = CmpLt %i %n
+        $reset_tests_m8 = MaskNot $reset_tests_m7
+        BrIf $reset_tests_m8 3
+        $reset_tests_t9 = Add %off %i
+        $reset_tests_b10 = Cast u8x1 97
+        RegionStore u8x1 0 $reset_tests_t9 $reset_tests_b10
+        %i = Add %i 1
+        Br 0
+      End
+    End
+    Br 0
+  End
+End
+%r = Call pg::run_simple()
+%sc1 = 0
+$reset_tests_m11 = CmpEq %r -6
+$reset_tests_m12 = MaskNot $reset_tests_m11
+If $reset_tests_m12
+  $reset_tests_m13 = CmpEq %r -5
+  $reset_tests_m14 = MaskNot $reset_tests_m13
+  If $reset_tests_m14
+    %sc1 = 1
+  End
+End
+$reset_tests_m15 = CmpEq %sc1 1
+If $reset_tests_m15
+  Return 602
+End
+$reset_tests_t16 = Call pg::state()
+$reset_tests_m17 = CmpEq $reset_tests_t16 0
+$reset_tests_m18 = MaskNot $reset_tests_m17
+If $reset_tests_m18
+  Return 603
+End
+Return 0
+End 0
+
+# connect_timeout(port)
+Func 49
+local %port = 0
+local %rc = 1
+local %t0 = 2
+local %sc0 = 3
+local %ms = 4
+local %sc1 = 5
+
+%rc = Call pg::close()
+%rc = Call pg::set_addr(2130706433, %port)
+%t0 = SysClockGettime 1
+%sc0 = 1
+$connect_timeout_t1 = Call pg::connect()
+$connect_timeout_m2 = CmpEq $connect_timeout_t1 -4
+$connect_timeout_m3 = MaskNot $connect_timeout_m2
+$connect_timeout_m4 = MaskNot $connect_timeout_m3
+If $connect_timeout_m4
+  $connect_timeout_t5 = Call pg::cause()
+  $connect_timeout_m6 = CmpEq $connect_timeout_t5 3
+  $connect_timeout_m7 = MaskNot $connect_timeout_m6
+  $connect_timeout_m8 = MaskNot $connect_timeout_m7
+  If $connect_timeout_m8
+    $connect_timeout_t9 = Call pg::state()
+    $connect_timeout_m10 = CmpEq $connect_timeout_t9 0
+    $connect_timeout_m11 = MaskNot $connect_timeout_m10
+    $connect_timeout_m12 = MaskNot $connect_timeout_m11
+    If $connect_timeout_m12
+      %sc0 = 0
+    End
+  End
+End
+$connect_timeout_m13 = CmpEq %sc0 1
+If $connect_timeout_m13
+  Return 0
+End
+$connect_timeout_t15 = SysClockGettime 1
+$connect_timeout_t14 = Sub $connect_timeout_t15 %t0
+%ms = Div $connect_timeout_t14 1000000
+%sc1 = 1
+$connect_timeout_m16 = CmpLt %ms 480
+$connect_timeout_m17 = MaskNot $connect_timeout_m16
+If $connect_timeout_m17
+  $connect_timeout_m18 = CmpGt %ms 900
+  $connect_timeout_m19 = MaskNot $connect_timeout_m18
+  If $connect_timeout_m19
+    %sc1 = 0
+  End
+End
+$connect_timeout_m20 = CmpEq %sc1 1
+If $connect_timeout_m20
+  Return 0
+End
+Return 1
+End 0
+
+# timeout_tests()
+Func 50
+local %rc = 0
+local %sc0 = 1
+
+$timeout_tests_t1 = Call 49(16436)
+$timeout_tests_m2 = CmpEq $timeout_tests_t1 1
+$timeout_tests_m3 = MaskNot $timeout_tests_m2
+If $timeout_tests_m3
+  Return 700
+End
+$timeout_tests_t4 = Call 49(16437)
+$timeout_tests_m5 = CmpEq $timeout_tests_t4 1
+$timeout_tests_m6 = MaskNot $timeout_tests_m5
+If $timeout_tests_m6
+  Return 701
+End
+%rc = Call pg::set_addr(2130706433, 16434)
+%sc0 = 1
+$timeout_tests_t7 = Call pg::connect()
+$timeout_tests_m8 = CmpEq $timeout_tests_t7 -4
+$timeout_tests_m9 = MaskNot $timeout_tests_m8
+$timeout_tests_m10 = MaskNot $timeout_tests_m9
+If $timeout_tests_m10
+  $timeout_tests_t11 = Call pg::cause()
+  $timeout_tests_m12 = CmpEq $timeout_tests_t11 7
+  $timeout_tests_m13 = MaskNot $timeout_tests_m12
+  $timeout_tests_m14 = MaskNot $timeout_tests_m13
+  If $timeout_tests_m14
+    %sc0 = 0
+  End
+End
+$timeout_tests_m15 = CmpEq %sc0 1
+If $timeout_tests_m15
+  Return 702
+End
+%rc = Call pg::set_addr(2130706433, 16435)
+Return 0
+End 0
+
+# walk()
+#   Reads everything a damaged answer left behind.
+Func 51
+local %rows = 0
+local %sc0 = 1
+local %c = 2
+local %v = 3
+local %d_f = 4
+local %p = 5
+local %m = 6
+local %n = 7
+
+%rows = 0
+Block
+  Loop proof=1
+    %sc0 = 0
+    $walk_t1 = Call pg::next_row()
+    $walk_m2 = CmpEq $walk_t1 1
+    If $walk_m2
+      $walk_m3 = CmpLt %rows 100
+      If $walk_m3
+        %sc0 = 1
+      End
+    End
+    $walk_m4 = CmpEq %sc0 1
+    $walk_m5 = MaskNot $walk_m4
+    BrIf $walk_m5 1
+    %c = 0
+    Block
+      Loop proof=1
+        $walk_m6 = CmpLt %c 4
+        $walk_m7 = MaskNot $walk_m6
+        BrIf $walk_m7 1
+        %v = Call pg::col_i64(%c)
+        $walk_t8 = Call f64x1 pg::col_f64(%c)
+        LocalSet f64x1 4 $walk_t8
+        %v = Call pg::col_bool(%c)
+        %v = Call pg::col_len(%c)
+        %c = Add %c 1
+        Br 0
+      End
+    End
+    %rows = Add %rows 1
+    Br 0
+  End
+End
+%p = Call pg::sqlstate()
+$walk_m9 = CmpLt %p 0
+$walk_m10 = MaskNot $walk_m9
+If $walk_m10
+  $walk_t11 = Add %p 4
+  $walk_u12 = RegionLoad u8x1 1 $walk_t11
+  %v = Cast $walk_u12
+End
+%m = Call pg::message()
+$walk_m13 = CmpLt %m 0
+$walk_m14 = MaskNot $walk_m13
+If $walk_m14
+  %n = BitAnd %m 4294967295
+  $walk_m15 = CmpGt %n 0
+  If $walk_m15
+    $walk_t18 = ShrU %m 32
+    $walk_t17 = Add $walk_t18 %n
+    $walk_t16 = Sub $walk_t17 1
+    $walk_u19 = RegionLoad u8x1 1 $walk_t16
+    %v = Cast $walk_u19
+  End
+End
+Return 0
+End 0
+
+# fuzz_one(i)
+Func 52
+local %i = 0
+local %off = 1
+local %rc = 2
+local %r = 3
+
+$fuzz_one_t1 = Call 36(63, 5)
+$fuzz_one_m2 = CmpEq $fuzz_one_t1 0
+$fuzz_one_m3 = MaskNot $fuzz_one_m2
+If $fuzz_one_m3
+  Return 0
+End
+%off = Call pg::simple(6)
+%rc = Call 25(%off, 264, 1)
+$fuzz_one_t4 = Add %off 1
+%rc = Call 35($fuzz_one_t4, %i, 5)
+%r = Call pg::run_simple()
+%rc = Call 51()
+$fuzz_one_t5 = Call 36(63, 5)
+$fuzz_one_m6 = CmpEq $fuzz_one_t5 0
+$fuzz_one_m7 = MaskNot $fuzz_one_m6
+If $fuzz_one_m7
+  Return 0
+End
+%off = Call pg::stmt(10, 6)
+%rc = Call 25(%off, 265, 1)
+$fuzz_one_t8 = Add %off 1
+%rc = Call 35($fuzz_one_t8, %i, 5)
+%r = Call 34(10)
+%rc = Call 51()
+%r = Call 34(10)
+%rc = Call 51()
+Return 1
+End 0
+
+# fuzz_login(i)
+Func 53
+local %i = 0
+local %rc = 1
+local %off = 2
+local %r = 3
+local %sc0 = 4
+
+%rc = Call pg::close()
+%off = Call pg::set_login(8, 0, 0)
+%rc = Call 25(%off, 73, 4)
+$fuzz_login_t1 = Add %off 4
+%rc = Call 35($fuzz_login_t1, %i, 4)
+%r = Call pg::connect()
+%sc0 = 0
+$fuzz_login_m2 = CmpEq %r 0
+$fuzz_login_m3 = MaskNot $fuzz_login_m2
+If $fuzz_login_m3
+  $fuzz_login_t4 = Call pg::state()
+  $fuzz_login_m5 = CmpEq $fuzz_login_t4 0
+  $fuzz_login_m6 = MaskNot $fuzz_login_m5
+  If $fuzz_login_m6
+    %sc0 = 1
+  End
+End
+$fuzz_login_m7 = CmpEq %sc0 1
+If $fuzz_login_m7
+  Return 0
+End
+Return 1
+End 0
+
+# fuzz_tests()
+Func 54
+local %i = 0
+local %j = 1
+local %sc0 = 2
+
+%i = 0
+Block
+  Loop proof=1
+    $fuzz_tests_m1 = CmpLt %i 300
+    $fuzz_tests_m2 = MaskNot $fuzz_tests_m1
+    BrIf $fuzz_tests_m2 1
+    $fuzz_tests_t3 = Call 52(%i)
+    $fuzz_tests_m4 = CmpEq $fuzz_tests_t3 1
+    $fuzz_tests_m5 = MaskNot $fuzz_tests_m4
+    If $fuzz_tests_m5
+      Return 800
+    End
+    %i = Add %i 1
+    Br 0
+  End
+End
+%j = 0
+Block
+  Loop proof=1
+    $fuzz_tests_m6 = CmpLt %j 600
+    $fuzz_tests_m7 = MaskNot $fuzz_tests_m6
+    BrIf $fuzz_tests_m7 1
+    $fuzz_tests_t8 = Call 53(%j)
+    $fuzz_tests_m9 = CmpEq $fuzz_tests_t8 1
+    $fuzz_tests_m10 = MaskNot $fuzz_tests_m9
+    If $fuzz_tests_m10
+      Return 801
+    End
+    %j = Add %j 1
+    Br 0
+  End
+End
+%sc0 = 1
+$fuzz_tests_t11 = Call 36(63, 5)
+$fuzz_tests_m12 = CmpEq $fuzz_tests_t11 0
+$fuzz_tests_m13 = MaskNot $fuzz_tests_m12
+$fuzz_tests_m14 = MaskNot $fuzz_tests_m13
+If $fuzz_tests_m14
+  $fuzz_tests_t15 = Call 37()
+  $fuzz_tests_m16 = CmpEq $fuzz_tests_t15 1
+  $fuzz_tests_m17 = MaskNot $fuzz_tests_m16
+  $fuzz_tests_m18 = MaskNot $fuzz_tests_m17
+  If $fuzz_tests_m18
+    %sc0 = 0
+  End
+End
+$fuzz_tests_m19 = CmpEq %sc0 1
+If $fuzz_tests_m19
+  Return 802
+End
+Return 0
+End 0
+
+# setup()
+Func 55
+local %sc0 = 0
+local %sc1 = 1
+local %sc2 = 2
+local %sc3 = 3
+local %sc4 = 4
+
+%sc0 = 1
+$setup_t1 = Call pg::init(17000000, 0)
+$setup_m2 = CmpEq $setup_t1 0
+$setup_m3 = MaskNot $setup_m2
+$setup_m4 = MaskNot $setup_m3
+If $setup_m4
+  $setup_t5 = Call pg::config(500, 500)
+  $setup_m6 = CmpEq $setup_t5 0
+  $setup_m7 = MaskNot $setup_m6
+  $setup_m8 = MaskNot $setup_m7
+  If $setup_m8
+    $setup_t9 = Call 27()
+    $setup_m10 = CmpLt $setup_t9 0
+    $setup_m11 = MaskNot $setup_m10
+    If $setup_m11
+      %sc0 = 0
+    End
+  End
+End
+$setup_m12 = CmpEq %sc0 1
+If $setup_m12
+  Return 1
+End
+$setup_t13 = Call pg::set_addr(2130706433, 16435)
+$setup_m14 = CmpEq $setup_t13 0
+$setup_m15 = MaskNot $setup_m14
+If $setup_m15
+  Return 2
+End
+%sc1 = 1
+$setup_t16 = Call 28(1, 207, 2)
+$setup_m17 = CmpEq $setup_t16 0
+$setup_m18 = MaskNot $setup_m17
+$setup_m19 = MaskNot $setup_m18
+If $setup_m19
+  $setup_t20 = Call 28(2, 209, 5)
+  $setup_m21 = CmpEq $setup_t20 0
+  $setup_m22 = MaskNot $setup_m21
+  $setup_m23 = MaskNot $setup_m22
+  If $setup_m23
+    %sc1 = 0
+  End
+End
+$setup_m24 = CmpEq %sc1 1
+If $setup_m24
+  Return 3
+End
+%sc2 = 1
+$setup_t25 = Call 28(3, 214, 9)
+$setup_m26 = CmpEq $setup_t25 0
+$setup_m27 = MaskNot $setup_m26
+$setup_m28 = MaskNot $setup_m27
+If $setup_m28
+  $setup_t29 = Call 28(4, 223, 10)
+  $setup_m30 = CmpEq $setup_t29 0
+  $setup_m31 = MaskNot $setup_m30
+  $setup_m32 = MaskNot $setup_m31
+  If $setup_m32
+    %sc2 = 0
+  End
+End
+$setup_m33 = CmpEq %sc2 1
+If $setup_m33
+  Return 4
+End
+%sc3 = 1
+$setup_t34 = Call 28(5, 233, 4)
+$setup_m35 = CmpEq $setup_t34 0
+$setup_m36 = MaskNot $setup_m35
+$setup_m37 = MaskNot $setup_m36
+If $setup_m37
+  $setup_t38 = Call 28(6, 237, 5)
+  $setup_m39 = CmpEq $setup_t38 0
+  $setup_m40 = MaskNot $setup_m39
+  $setup_m41 = MaskNot $setup_m40
+  If $setup_m41
+    %sc3 = 0
+  End
+End
+$setup_m42 = CmpEq %sc3 1
+If $setup_m42
+  Return 5
+End
+%sc4 = 1
+$setup_t43 = Call 28(7, 242, 4)
+$setup_m44 = CmpEq $setup_t43 0
+$setup_m45 = MaskNot $setup_m44
+$setup_m46 = MaskNot $setup_m45
+If $setup_m46
+  $setup_t47 = Call 28(8, 246, 9)
+  $setup_m48 = CmpEq $setup_t47 0
+  $setup_m49 = MaskNot $setup_m48
+  $setup_m50 = MaskNot $setup_m49
+  If $setup_m50
+    %sc4 = 0
+  End
+End
+$setup_m51 = CmpEq %sc4 1
+If $setup_m51
+  Return 6
+End
+Return 0
+End 0
+
+# all()
+Func 56
+local %r = 0
+
+%r = Call 55()
+$all_m1 = CmpEq %r 0
+$all_m2 = MaskNot $all_m1
+If $all_m2
+  Return %r
+End
+%r = Call 39()
+$all_m3 = CmpEq %r 0
+$all_m4 = MaskNot $all_m3
+If $all_m4
+  Return %r
+End
+%r = Call 40()
+$all_m5 = CmpEq %r 0
+$all_m6 = MaskNot $all_m5
+If $all_m6
+  Return %r
+End
+%r = Call 42()
+$all_m7 = CmpEq %r 0
+$all_m8 = MaskNot $all_m7
+If $all_m8
+  Return %r
+End
+%r = Call 44()
+$all_m9 = CmpEq %r 0
+$all_m10 = MaskNot $all_m9
+If $all_m10
+  Return %r
+End
+%r = Call 45()
+$all_m11 = CmpEq %r 0
+$all_m12 = MaskNot $all_m11
+If $all_m12
+  Return %r
+End
+%r = Call 47()
+$all_m13 = CmpEq %r 0
+$all_m14 = MaskNot $all_m13
+If $all_m14
+  Return %r
+End
+%r = Call 48()
+$all_m15 = CmpEq %r 0
+$all_m16 = MaskNot $all_m15
+If $all_m16
+  Return %r
+End
+%r = Call 50()
+$all_m17 = CmpEq %r 0
+$all_m18 = MaskNot $all_m17
+If $all_m18
+  Return %r
+End
+$all_t19 = Call 54()
+Return $all_t19
+End 0
+
+# main()
+Func test::main
+local %r = 0
+local %rc = 1
+
+%r = Call 56()
+%rc = Call pg::close()
+Return %r
+End 0

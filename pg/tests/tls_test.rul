@@ -1,0 +1,502 @@
+# link: $RUL_STDLIB/tls.rul pg/pg.rul pg/pg_tls.rul
+#
+# Tests of the optional TLS transport (pg/pg_tls.rul) against a real PostgreSQL
+# server with ssl=on on 127.0.0.1:16432 (CA at /tmp/pg_test_ca.pem, SAN=DNS:localhost)
+# and against pg/tests/fake_server.py on 127.0.0.1:16435 (refuses SSLRequest with 'N').
+# main returns 0 on pass, or a negative step code on failure.
+
+cap NET|CLOCK|DIVERGE|FFI
+default fg=1 pol=simd
+
+import region pg.tx 0
+import region pg.rx 1
+import region pg.st 2
+import region tls.slots 3
+import region tls.cipher 4
+import region tls.plain 5
+import region tls.str 6
+
+import func pg::begin 0
+import func pg::cause 1
+import func pg::close 2
+import func pg::col_bool 3
+import func pg::col_i64 4
+import func pg::col_len 5
+import func pg::connect 6
+import func pg::exec 7
+import func pg::init 8
+import func pg::next_row 9
+import func pg::p_i64 10
+import func pg::p_text 11
+import func pg::run_simple 12
+import func pg::set_addr 13
+import func pg::set_login 14
+import func pg::set_seed 15
+import func pg::simple 16
+import func pg::state 17
+import func pg::stmt 18
+import func pg::tx_begin 19
+import func pg::tx_commit 20
+import func pg::tx_rollback 21
+import func pg_tls::set_ca_file 22
+import func pg_tls::set_host 23
+import func pg_tls::set_verify 24
+export func test::main 31
+
+proof 1 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
+
+proof auto rule=region_decl target=0 lo=0 hi=70000000 witness=u8:plain
+proof auto rule=region_decl target=1 lo=0 hi=268435456 witness=u8:plain
+proof auto rule=region_decl target=2 lo=0 hi=16384 witness=i64:plain
+proof auto rule=region_decl target=3 lo=0 hi=256 witness=i64:plain
+proof auto rule=region_decl target=4 lo=0 hi=1048576 witness=u8:plain
+proof auto rule=region_decl target=5 lo=0 hi=1048576 witness=u8:plain
+proof auto rule=region_decl target=6 lo=0 hi=8192 witness=u8:plain
+
+proof auto rule=func_sig target=0 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=1 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=2 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=3 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=4 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=5 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=6 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=7 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=8 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=9 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=10 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=11 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=12 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=13 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=14 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=15 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=16 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=17 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=18 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=19 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=20 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=21 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=22 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=23 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=24 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=25 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=26 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=27 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=28 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=29 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=30 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=31 lo=0 hi=0 witness=i64
+
+func_region_effect func=0 slots=0,1,2 pre=owned post=owned
+func_region_effect func=1 slots=0,1,2 pre=owned post=owned
+func_region_effect func=2 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=3 slots=0,1,2 pre=owned post=owned
+func_region_effect func=4 slots=0,1,2 pre=owned post=owned
+func_region_effect func=5 slots=0,1,2 pre=owned post=owned
+func_region_effect func=6 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=7 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=8 slots=0,1,2 pre=owned post=owned
+func_region_effect func=9 slots=0,1,2 pre=owned post=owned
+func_region_effect func=10 slots=0,1,2 pre=owned post=owned
+func_region_effect func=11 slots=0,1,2 pre=owned post=owned
+func_region_effect func=12 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=13 slots=0,1,2 pre=owned post=owned
+func_region_effect func=14 slots=0,1,2 pre=owned post=owned
+func_region_effect func=15 slots=0,1,2 pre=owned post=owned
+func_region_effect func=16 slots=0,1,2 pre=owned post=owned
+func_region_effect func=17 slots=0,1,2 pre=owned post=owned
+func_region_effect func=18 slots=0,1,2 pre=owned post=owned
+func_region_effect func=19 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=20 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=21 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=22 slots=2,3,4,5,6 pre=owned post=owned
+func_region_effect func=23 slots=2,3,4,5,6 pre=owned post=owned
+func_region_effect func=24 slots=2 pre=owned post=owned
+func_region_effect func=25 slots=0 pre=owned post=owned
+func_region_effect func=26 slots=6 pre=owned post=owned
+func_region_effect func=27 slots=0,1,2 pre=owned post=owned
+func_region_effect func=28 slots=0,1,2 pre=owned post=owned
+func_region_effect func=29 slots=0,1,2,3,4,5,6 pre=owned post=owned
+func_region_effect func=30 slots=0,1,2 pre=owned post=owned
+func_region_effect func=31 slots=0,1,2,3,4,5,6 pre=owned post=owned
+
+data seg 0 {
+  K_USER = "postgres"
+  K_PASS = "pgpass"
+  K_DB = "pgtest"
+  K_CA = "/tmp/pg_test_ca.pem"
+  K_HOST = "localhost"
+  K_WRONG = "wrong.example"
+  Q_SSL = "SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
+  Q_PARAM = "SELECT $1::int8 + 10, length($2::text)"
+  K_ARG = "hello-tls"
+  Q_BIG = "SELECT repeat('x', 80000)"
+  Q_CREATE = "CREATE TEMP TABLE tls_t (id int8)"
+  Q_INS = "INSERT INTO tls_t VALUES (42)"
+  Q_CNT = "SELECT count(*) FROM tls_t"
+}
+
+# 25: copy_tx(dst_off, seg_off, n)
+Func 25
+local %dst = 0
+local %at = 1
+local %n = 2
+local %i = 3
+
+%i = 0
+Block
+  Loop proof=1
+    $c1 = CmpLt %i %n
+    $c2 = MaskNot $c1
+    BrIf $c2 1
+    $s = Add %at %i
+    $b = ConstDataLoad u8x1 0 $s
+    $d = Add %dst %i
+    RegionStore u8x1 0 $d $b
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# 26: copy_tls_str(dst_off, seg_off, n)
+Func 26
+local %dst = 0
+local %at = 1
+local %n = 2
+local %i = 3
+
+%i = 0
+Block
+  Loop proof=1
+    $c1 = CmpLt %i %n
+    $c2 = MaskNot $c1
+    BrIf $c2 1
+    $s = Add %at %i
+    $b = ConstDataLoad u8x1 0 $s
+    $d = Add %dst %i
+    RegionStore u8x1 6 $d $b
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return 0
+End 0
+
+# 27: setup_seed()
+Func 27
+local %off = 0
+local %i = 1
+
+%off = Call pg::set_seed(32)
+%i = 0
+Block
+  Loop proof=1
+    $m1 = CmpLt %i 32
+    $m2 = MaskNot $m1
+    BrIf $m2 1
+    $dst = Add %off %i
+    $v1 = Mul %i 53
+    $v2 = Add $v1 19
+    $v3 = BitAnd $v2 255
+    $b = Cast u8x1 $v3
+    RegionStore u8x1 0 $dst $b
+    %i = Add %i 1
+    Br 0
+  End
+End
+Return %off
+End 0
+
+# 28: setup_login()
+Func 28
+local %off = 0
+local %rc = 1
+
+%off = Call pg::set_login(K_USER.len, K_PASS.len, K_DB.len)
+$bad = CmpLt %off 0
+If $bad
+  Return %off
+End
+%rc = Call 25(%off, K_USER.off, K_USER.len)
+$p1 = Add %off K_USER.len
+%rc = Call 25($p1, K_PASS.off, K_PASS.len)
+$p2 = Add $p1 K_PASS.len
+%rc = Call 25($p2, K_DB.off, K_DB.len)
+Return 0
+End 0
+
+# 29: run_sql(at, n)
+Func 29
+local %at = 0
+local %n = 1
+local %off = 2
+
+%off = Call pg::simple(%n)
+$bad = CmpLt %off 0
+If $bad
+  Return %off
+End
+_ = Call 25(%off, %at, %n)
+$r = Call pg::run_simple()
+Return $r
+End 0
+
+# 30: reg_stmt(id, at, n)
+Func 30
+local %id = 0
+local %at = 1
+local %n = 2
+local %off = 3
+
+%off = Call pg::stmt(%id, %n)
+$bad = CmpLt %off 0
+If $bad
+  Return %off
+End
+_ = Call 25(%off, %at, %n)
+Return 0
+End 0
+
+# 31: test::main()
+Func test::main
+local %rc = 0
+local %off = 1
+
+%rc = Call pg::init(0, 0)
+$m0 = CmpEq %rc 0
+$nm0 = MaskNot $m0
+If $nm0
+  Return -1
+End
+
+# Bad argument checks on pg_tls::*
+%rc = Call pg_tls::set_verify(2)
+$ba1 = CmpEq %rc -1
+$nba1 = MaskNot $ba1
+If $nba1
+  Return -2
+End
+%rc = Call pg_tls::set_host(-1)
+$ba3 = CmpEq %rc -1
+$nba3 = MaskNot $ba3
+If $nba3
+  Return -4
+End
+%rc = Call pg_tls::set_ca_file(4000)
+$ba4 = CmpEq %rc -1
+$nba4 = MaskNot $ba4
+If $nba4
+  Return -5
+End
+
+_ = Call 27()
+%rc = Call 28()
+$ml = CmpEq %rc 0
+$nml = MaskNot $ml
+If $nml
+  Return -6
+End
+_ = Call pg::set_addr(2130706433, 16432)
+
+# --- Test 1: Verified TLS (SSLRequest) + CA + hostname "localhost" ---
+%off = Call pg_tls::set_ca_file(K_CA.len)
+_ = Call 26(%off, K_CA.off, K_CA.len)
+%off = Call pg_tls::set_host(K_HOST.len)
+_ = Call 26(%off, K_HOST.off, K_HOST.len)
+_ = Call pg_tls::set_verify(1)
+
+%rc = Call pg::connect()
+$t1c = CmpEq %rc 0
+$nt1c = MaskNot $t1c
+If $nt1c
+  Return -10
+End
+
+# Verify PostgreSQL reports ssl=true for this backend
+%rc = Call 29(Q_SSL.off, Q_SSL.len)
+$t1q = CmpEq %rc 1
+$nt1q = MaskNot $t1q
+If $nt1q
+  Return -11
+End
+%rc = Call pg::next_row()
+$t1r = CmpEq %rc 1
+$nt1r = MaskNot $t1r
+If $nt1r
+  Return -12
+End
+%rc = Call pg::col_bool(0)
+$t1b = CmpEq %rc 1
+$nt1b = MaskNot $t1b
+If $nt1b
+  Return -13
+End
+
+# Prepared statement over TLS
+%rc = Call 30(1, Q_PARAM.off, Q_PARAM.len)
+_ = Call pg::begin(1)
+_ = Call pg::p_i64(32)
+%off = Call pg::p_text(K_ARG.len)
+_ = Call 25(%off, K_ARG.off, K_ARG.len)
+%rc = Call pg::exec()
+$t1p = CmpEq %rc 1
+$nt1p = MaskNot $t1p
+If $nt1p
+  Return -14
+End
+_ = Call pg::next_row()
+$v0 = Call pg::col_i64(0)
+$v1 = Call pg::col_i64(1)
+$okv0 = CmpEq $v0 42
+$nokv0 = MaskNot $okv0
+If $nokv0
+  Return -15
+End
+$okv1 = CmpEq $v1 9
+$nokv1 = MaskNot $okv1
+If $nokv1
+  Return -16
+End
+
+# Multi-record 80 KB payload over TLS
+%rc = Call 29(Q_BIG.off, Q_BIG.len)
+$t1big = CmpEq %rc 1
+$nt1big = MaskNot $t1big
+If $nt1big
+  Return -17
+End
+_ = Call pg::next_row()
+$blen = Call pg::col_len(0)
+$okbig = CmpEq $blen 80000
+$nokbig = MaskNot $okbig
+If $nokbig
+  Return -18
+End
+
+# Transaction commit + rollback over TLS
+%rc = Call 29(Q_CREATE.off, Q_CREATE.len)
+%rc = Call pg::tx_begin()
+%rc = Call 29(Q_INS.off, Q_INS.len)
+%rc = Call pg::tx_commit()
+$tx1 = CmpEq %rc 0
+$ntx1 = MaskNot $tx1
+If $ntx1
+  Return -19
+End
+%rc = Call pg::tx_begin()
+%rc = Call 29(Q_INS.off, Q_INS.len)
+%rc = Call pg::tx_rollback()
+%rc = Call 29(Q_CNT.off, Q_CNT.len)
+_ = Call pg::next_row()
+$cnt = Call pg::col_i64(0)
+$okcnt = CmpEq $cnt 1
+$nokcnt = MaskNot $okcnt
+If $nokcnt
+  Return -20
+End
+
+_ = Call pg::close()
+
+# --- Test 2: Reconnect over TLS re-prepares statement 1 cleanly ---
+%rc = Call pg::connect()
+$t2c = CmpEq %rc 0
+$nt2c = MaskNot $t2c
+If $nt2c
+  Return -21
+End
+_ = Call pg::begin(1)
+_ = Call pg::p_i64(100)
+%off = Call pg::p_text(K_ARG.len)
+_ = Call 25(%off, K_ARG.off, K_ARG.len)
+%rc = Call pg::exec()
+$t2e = CmpEq %rc 1
+$nt2e = MaskNot $t2e
+If $nt2e
+  Return -22
+End
+_ = Call pg::next_row()
+$v2 = Call pg::col_i64(0)
+$okv2 = CmpEq $v2 110
+$nokv2 = MaskNot $okv2
+If $nokv2
+  Return -23
+End
+_ = Call pg::close()
+
+# --- Test 3: Wrong hostname fails closed with -4 and cause 15 ---
+%off = Call pg_tls::set_host(K_WRONG.len)
+_ = Call 26(%off, K_WRONG.off, K_WRONG.len)
+%rc = Call pg::connect()
+$t3c = CmpEq %rc -4
+$nt3c = MaskNot $t3c
+If $nt3c
+  Return -30
+End
+$t3cs = Call pg::cause()
+$t3ok = CmpEq $t3cs 15
+$nt3ok = MaskNot $t3ok
+If $nt3ok
+  Return -31
+End
+$t3st = Call pg::state()
+$t3z = CmpEq $t3st 0
+$nt3z = MaskNot $t3z
+If $nt3z
+  Return -32
+End
+
+# --- Test 4: Untrusted self-signed cert without CA file fails closed ---
+%off = Call pg_tls::set_host(K_HOST.len)
+_ = Call 26(%off, K_HOST.off, K_HOST.len)
+_ = Call pg_tls::set_ca_file(0)
+_ = Call pg_tls::set_verify(1)
+%rc = Call pg::connect()
+$t4c = CmpEq %rc -4
+$nt4c = MaskNot $t4c
+If $nt4c
+  Return -40
+End
+$t4cs = Call pg::cause()
+$t4ok = CmpEq $t4cs 15
+$nt4ok = MaskNot $t4ok
+If $nt4ok
+  Return -41
+End
+
+# --- Test 5: verify=0 allows self-signed cert without CA ---
+_ = Call pg_tls::set_verify(0)
+%rc = Call pg::connect()
+$t5c = CmpEq %rc 0
+$nt5c = MaskNot $t5c
+If $nt5c
+  Return -50
+End
+%rc = Call 29(Q_SSL.off, Q_SSL.len)
+_ = Call pg::next_row()
+%rc = Call pg::col_bool(0)
+$t5b = CmpEq %rc 1
+$nt5b = MaskNot $t5b
+If $nt5b
+  Return -51
+End
+_ = Call pg::close()
+
+# --- Test 6: Server replying 'N' to SSLRequest fails closed with cause 14 ---
+_ = Call pg_tls::set_verify(1)
+_ = Call pg::set_addr(2130706433, 16435)
+%rc = Call pg::connect()
+$t6c = CmpEq %rc -4
+$nt6c = MaskNot $t6c
+If $nt6c
+  Return -60
+End
+$t6cs = Call pg::cause()
+$t6ok = CmpEq $t6cs 14
+$nt6ok = MaskNot $t6ok
+If $nt6ok
+  Return -61
+End
+
+Return 0
+End 0
