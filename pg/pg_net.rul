@@ -317,61 +317,71 @@ Block
         If $drive_m4
           Return -1
         End
-        $drive_m5 = CmpEq %r 2
+        $drive_m5 = CmpEq %r 3
         If $drive_m5
-          %count = RegionLoad i64x1 2 32
-          RegionStore i64x1 2 32 0
-          $drive_t7 = RegionLoad i64x1 2 31
-          $drive_t6 = Call 18($drive_t7, %count, %deadline)
-          $drive_m8 = CmpEq $drive_t6 1
-          $drive_m9 = MaskNot $drive_m8
-          If $drive_m9
-            Return -1
-          End
-          Br 1
-        End
-        %have = RegionLoad i64x1 2 6
-        $drive_t10 = RegionLoad i64x1 2 2
-        $drive_a11 = Add %have 0
-        $drive_t13 = RegionLen i64x1 1
-        $drive_t12 = Sub $drive_t13 %have
-        %n = SysRead $drive_t10 1 $drive_a11 $drive_t12
-        $drive_m14 = CmpGt %n 0
-        If $drive_m14
-          $drive_t15 = SysClockGettime 1
-          $drive_m16 = CmpGt $drive_t15 %deadline
-          If $drive_m16
+          $drive_t6 = SysClockGettime 1
+          $drive_m7 = CmpGt $drive_t6 %deadline
+          If $drive_m7
             _ = Call 15(3)
             Return -1
           End
           Br 1
         End
-        $drive_m17 = CmpEq %n 0
+        $drive_m8 = CmpEq %r 2
+        If $drive_m8
+          %count = RegionLoad i64x1 2 32
+          RegionStore i64x1 2 32 0
+          $drive_t10 = RegionLoad i64x1 2 31
+          $drive_t9 = Call 18($drive_t10, %count, %deadline)
+          $drive_m11 = CmpEq $drive_t9 1
+          $drive_m12 = MaskNot $drive_m11
+          If $drive_m12
+            Return -1
+          End
+          Br 1
+        End
+        %have = RegionLoad i64x1 2 6
+        $drive_t13 = RegionLoad i64x1 2 2
+        $drive_a14 = Add %have 0
+        $drive_t16 = RegionLen i64x1 1
+        $drive_t15 = Sub $drive_t16 %have
+        %n = SysRead $drive_t13 1 $drive_a14 $drive_t15
+        $drive_m17 = CmpGt %n 0
         If $drive_m17
+          $drive_t18 = SysClockGettime 1
+          $drive_m19 = CmpGt $drive_t18 %deadline
+          If $drive_m19
+            _ = Call 15(3)
+            Return -1
+          End
+          Br 1
+        End
+        $drive_m20 = CmpEq %n 0
+        If $drive_m20
           _ = Call 15(4)
           Return -1
         End
         %sc1 = 0
-        $drive_m18 = CmpEq %n -11
-        $drive_m19 = MaskNot $drive_m18
-        If $drive_m19
-          $drive_m20 = CmpEq %n -4
-          $drive_m21 = MaskNot $drive_m20
-          If $drive_m21
+        $drive_m21 = CmpEq %n -11
+        $drive_m22 = MaskNot $drive_m21
+        If $drive_m22
+          $drive_m23 = CmpEq %n -4
+          $drive_m24 = MaskNot $drive_m23
+          If $drive_m24
             %sc1 = 1
           End
         End
-        $drive_m22 = CmpEq %sc1 1
-        If $drive_m22
+        $drive_m25 = CmpEq %sc1 1
+        If $drive_m25
           _ = Call 15(7)
           Return -1
         End
-        $drive_m23 = CmpEq %n -11
-        If $drive_m23
-          $drive_t24 = Call 17(1, %deadline)
-          $drive_m25 = CmpEq $drive_t24 1
-          $drive_m26 = MaskNot $drive_m25
-          If $drive_m26
+        $drive_m26 = CmpEq %n -11
+        If $drive_m26
+          $drive_t27 = Call 17(1, %deadline)
+          $drive_m28 = CmpEq $drive_t27 1
+          $drive_m29 = MaskNot $drive_m28
+          If $drive_m29
             Return -1
           End
         End

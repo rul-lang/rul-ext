@@ -22,6 +22,8 @@ When linking the optional `pg_tls.rul`, `stdlib/tls.rul` adds its four regions (
 
 Because Rul modules cannot read caller-owned memory, SQL, credentials, seed bytes and text parameters are written **into** `pg.tx` at offsets returned by the API, and result bytes are read **out of** `pg.rx`.
 
+**Credentials and plaintext buffers in memory:** the password written via `pg::set_login` remains in `pg.tx` in clear text (immediately after the user name) after `pg::connect()` and also after `pg::close()` so the connection can be reconnected without re-supplying credentials. Any module that imports `pg.tx` can read it. When linking `pg_tls.rul`, decrypted response bytes read from the server remain in `tls.plain` until overwritten by later TLS I/O.
+
 ## API
 
 Public functions return a negative `ERR_*` code on failure instead of trapping on bad input or malformed server responses. Call `pg::init` before any other function.
@@ -31,7 +33,7 @@ Public functions return a negative `ERR_*` code on failure instead of trapping o
 | Function | Module | Returns | Purpose |
 | :--- | :--- | :--- | :--- |
 | `pg::init(tx_cap, rx_cap)` | `pg.rul` | 0 | Allocates the 3 regions. `0` picks defaults: 64 KiB `tx_cap`, 1 MiB `rx_cap` (min 8 KiB; max 64 MiB tx / 256 MiB rx) |
-| `pg::config(connect_ms, query_ms)` | `pg.rul` | 0 | Sets deadlines (`1..=3600000` ms; defaults 3000 and 10000 ms). Also sets PostgreSQL `statement_timeout` on connect |
+| `pg::config(connect_ms, query_ms)` | `pg.rul` | 0 | Sets deadlines (`1..=3600000` ms; defaults 3000 and 10000 ms). Also sets PostgreSQL `statement_timeout` on connect; the client-side deadline for a silent server on queries is `query_ms + 500` ms so `statement_timeout` can reply first |
 | `pg::set_addr(ipv4, port)` | `pg.rul` | 0 | Numeric IPv4 (`127.0.0.1` = `0x7F000001`) and TCP port (`1..=65535`) |
 | `pg::set_login(user_len, pass_len, db_len)` | `pg.rul` | offset | Returns `pg.tx` offset to write user, password and database bytes back to back (`user_len` `1..=255`; `pass_len`, `db_len` `0..=255`) |
 | `pg::set_seed(n)` | `pg.rul` | offset | Returns `pg.tx` offset to write `n` (`32..=128`) cryptographically random bytes for the SCRAM-SHA-256 client nonce |
@@ -45,8 +47,8 @@ Public functions return a negative `ERR_*` code on failure instead of trapping o
 
 | Function | Returns | Purpose |
 | :--- | :--- | :--- |
-| `pg_tls::set_verify(verify_peer)` | 0 | `1` (default, fail-closed) enables `SSL_VERIFY_PEER`; `0` disables certificate verification |
-| `pg_tls::set_host(len)` | offset | `0..=255` (`0` clears). Returns offset `0` in `tls.str` to write the DNS hostname for SNI and `SSL_set1_host` verification |
+| `pg_tls::set_verify(verify_peer)` | 0 | `1` (default, fail-closed) enables `SSL_VERIFY_PEER` and requires a non-empty hostname from `pg_tls::set_host`; `0` disables certificate and hostname verification |
+| `pg_tls::set_host(len)` | offset | `0..=255` (`0` clears). Returns offset `0` in `tls.str` to write the DNS hostname for SNI and `SSL_set1_host` verification. Required when `verify_peer == 1` (connecting without a hostname fails closed with `ERR_CONNECT`, `cause 15`) |
 | `pg_tls::set_ca_file(len)` | offset | `0..=3584` (`0` uses system default CAs). Returns offset `256` in `tls.str` to write the CA PEM file path |
 
 ### Extended Query (Prepared Statements)
@@ -82,9 +84,9 @@ Public functions return a negative `ERR_*` code on failure instead of trapping o
 | `pg::next_row()` | 1 / 0 | Advances to the next `DataRow` (`1`) or signals end of result (`0`) |
 | `pg::col_len(c)` | length | Byte length of column `c`, or `-1` for `NULL` (or out-of-range column) |
 | `pg::col_off(c)` | offset | `pg.rx` offset of column `c`, or `-1` for `NULL` |
-| `pg::col_i64(c)` | value | Parses `int2`/`int4`/`int8` (or decimal text) as `i64`; sets `cause` `13` on invalid/NULL |
-| `pg::col_bool(c)` | 1 / 0 | Parses `bool` (`t`/`f`); sets `cause` `13` on invalid/NULL |
-| `pg::col_f64(c)` | value | Parses `float4`/`float8` (binary `float8` or decimal text, including `NaN`/`Infinity`) as `f64`; sets `cause` `13` on invalid/NULL |
+| `pg::col_i64(c)` | value | Parses `int2`/`int4`/`int8` (or decimal text) as `i64`; resets `cause` to `0` on success, sets `cause` `13` on invalid/NULL |
+| `pg::col_bool(c)` | 1 / 0 | Parses `bool` (`'t'`/`'f'`); resets `cause` to `0` on success, sets `cause` `13` on invalid/NULL |
+| `pg::col_f64(c)` | value | Reads binary `float4`/`float8` (extended query) and integer text as `f64`; resets `cause` to `0` on success, sets `cause` `13` on invalid/NULL (does not parse decimal/`numeric` or `NaN`/`Infinity` text from simple queries — use `col_off`/`col_len` or cast in an extended query) |
 
 Offsets in `pg.rx` stay valid until the next `exec`, `run_simple`, `tx_*`, or `connect`.
 
@@ -94,9 +96,9 @@ Offsets in `pg.rx` stay valid until the next `exec`, `run_simple`, `tx_*`, or `c
 | :--- | :--- | :--- |
 | -1 | `ERR_ARG` | invalid argument, length, or missing address/login |
 | -2 | `ERR_STATE` | not connected, already connected, or call out of order |
-| -3 | `ERR_TOO_BIG` | statement, parameters, or server response exceeds buffer capacity |
+| -3 | `ERR_TOO_BIG` | statement, parameters, or server response exceeds buffer capacity; when returned while receiving a response (`cause 6`), the statement may already have executed and committed (e.g. `INSERT ... RETURNING` exceeding `rx_cap`), so retrying can duplicate writes |
 | -4 | `ERR_CONNECT` | TCP connect, TLS negotiation/handshake, or startup failed |
-| -5 | `ERR_NOT_SENT` | **no byte of the query left the client**; safe to reconnect and retry |
+| -5 | `ERR_NOT_SENT` | **the statement was not executed** (either no byte of the request left the client, or the connection failed during prepare where partial `Parse` bytes may have been sent before `Execute`); safe to reconnect and retry |
 | -6 | `ERR_UNKNOWN` | **the server may have executed the query**; connection closed |
 | -7 | `ERR_AUTH` | authentication failed, unsupported auth method, or missing SCRAM seed |
 | -8 | `ERR_SQL` | server returned `ErrorResponse` (see `sqlstate()` and `message()`); connection stays open |
@@ -125,17 +127,18 @@ Offsets in `pg.rx` stay valid until the next `exec`, `run_simple`, `tx_*`, or `c
 
 ## Behaviour & Security
 
-* **SCRAM-SHA-256 random seed (required):** Call `pg::set_seed(n)` (`32 <= n <= 128`) and fill `pg.tx[off..off+n]` with cryptographically secure random bytes (for example from `/dev/urandom`) before connecting to a SCRAM-SHA-256 server. Never derive the seed from a clock or constant in production. If no seed was provided, SCRAM authentication fails with `ERR_AUTH` (`cause 12`).
-* **Authentication methods:** Only `SCRAM-SHA-256` and `trust` are accepted. Legacy `md5` and cleartext `password` challenges are rejected with `ERR_AUTH` (`cause 10`).
-* **No silent resend:** A failed network round always closes the connection so a late reply can never be read as the answer to a later query. Reconnect explicitly with `pg::connect()`.
+* **Credentials in memory (`pg.tx`):** After `pg::set_login`, the password stays in `pg.tx` in clear text (immediately after the user name) after `pg::connect()` and also after `pg::close()`, because it is kept for reconnecting. Any module that imports `pg.tx` can read it.
+* **SCRAM-SHA-256 random seed (required):** Call `pg::set_seed(n)` (`32 <= n <= 128`) and fill `pg.tx[off..off+n]` with cryptographically secure random bytes (for example from `/dev/urandom`) before connecting to a SCRAM-SHA-256 server. Never derive the seed from a clock or constant in production. If no seed was provided, SCRAM authentication fails with `ERR_AUTH` (`cause 12`). PBKDF2 runs in slices of 4,096 iterations so `pg::connect()` enforces `connect_ms` even if a server requests up to 1,000,000 iterations.
+* **Authentication methods:** Only `SCRAM-SHA-256` and `trust` are accepted. Legacy `md5` and cleartext `password` challenges are rejected with `ERR_AUTH` (`cause 10`). Accepting `trust` means a server can send `AuthenticationOk` and bypass SCRAM, so over plain TCP (`pg_net.rul`) the server is not authenticated; use `pg_tls.rul` with peer verification enabled when server authentication is required.
+* **No silent resend:** A failed network round always closes the connection so a late reply can never be read as the answer to a later query. Reconnect explicitly with `pg::connect()`. Note that `ERR_TOO_BIG` (`-3`, `cause 6`) while reading a response can happen after a write has already committed (for example `INSERT ... RETURNING` returning more than `rx_cap`), so automatically retrying can duplicate writes. On queries, the client deadline for a silent server is `query_ms + 500` ms so PostgreSQL's `statement_timeout` has a 500 ms margin to answer first.
 * **Aborted transaction commit:** In PostgreSQL, sending `COMMIT` inside a failed transaction (`tx_state() == 2`) succeeds on the wire with `CommandComplete` tag `ROLLBACK`. `pg::tx_commit()` detects that tag and returns `ERR_ROLLBACK` (`-9`) instead of reporting success.
 * **Prepared statement invalidation:** If `exec()` receives SQLSTATE `26000` (`invalid_sql_statement_name`) or `0A000` (`feature_not_supported`, e.g. cached plan changed result type), the statement is marked unprepared so the next `exec()` re-prepares it automatically, without silently resending the failed execution.
 * **TLS (`pg_tls.rul`):**
   * Kept strictly separate from `pg.rul` and `pg_net.rul`: plain TCP programs never link `stdlib/tls.rul` or FFI.
   * Uses the standard 8-byte PostgreSQL `SSLRequest` upgrade (works on PostgreSQL 14–18+) over OpenSSL 3 Memory BIOs (`stdlib/tls.rul`) and native Linux sockets (zero libc FFI).
   * **Fail-closed:** if the server replies `'N'` to `SSLRequest`, `pg::connect()` closes the socket and returns `ERR_CONNECT` with `cause 14` (never silently downgrades to plaintext).
-  * `SSL_VERIFY_PEER` is enabled by default. Pass a DNS hostname matching the server certificate SAN/CN via `pg_tls::set_host` to enable SNI and `SSL_set1_host` verification, and an optional CA PEM path via `pg_tls::set_ca_file`.
-  * Plaintext bytes copied into `tls.plain` during `tls_send` are zeroized immediately after `tls::write_plain`.
+  * `SSL_VERIFY_PEER` is enabled by default and fails closed (`ERR_CONNECT`, `cause 15`) if no hostname was set via `pg_tls::set_host`. Pass a DNS hostname matching the server certificate SAN/CN via `pg_tls::set_host` (and an optional CA PEM path via `pg_tls::set_ca_file`), or call `pg_tls::set_verify(0)` explicitly to disable verification.
+  * Plaintext bytes copied into `tls.plain` during `tls_send` are zeroized immediately after `tls::write_plain`. Decrypted response bytes read via `tls::read_plain` remain in `tls.plain` until overwritten by later TLS I/O.
   * PostgreSQL 17/18 `sslnegotiation=direct` is **not** supported because PostgreSQL requires the TLS ALPN extension `"postgresql"` for direct TLS and Rul 1.3.3 `stdlib/tls.rul` does not expose `SSL_CTX_set_alpn_protos`. Standard `SSLRequest` works on all PostgreSQL 14–18+ servers with `ssl = on`.
 
 ## Limits & Not Included

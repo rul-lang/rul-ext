@@ -182,6 +182,8 @@ data seg 0 {
   U_LONGSALT = hex "736372616d5f6c6f6e6773616c74"
   U_ITER = hex "736372616d5f69746572"
   U_ZERO = hex "736372616d5f7a65726f69746572"
+  U_HEAVY = hex "736372616d5f6865617679"
+  U_SLOWHEAVY = hex "736372616d5f736c6f776865617679"
   U_MD5 = hex "6d6435"
   U_GSS = hex "677373"
   U_OTHER = hex "7361736c6f74686572"
@@ -558,19 +560,19 @@ $auth_tests_m9 = MaskNot $auth_tests_m8
 If $auth_tests_m9
   Return 102
 End
-$auth_tests_t10 = Call 38(175, 3, 10)
+$auth_tests_t10 = Call 38(201, 3, 10)
 $auth_tests_m11 = CmpEq $auth_tests_t10 1
 $auth_tests_m12 = MaskNot $auth_tests_m11
 If $auth_tests_m12
   Return 103
 End
-$auth_tests_t13 = Call 38(178, 3, 10)
+$auth_tests_t13 = Call 38(204, 3, 10)
 $auth_tests_m14 = CmpEq $auth_tests_t13 1
 $auth_tests_m15 = MaskNot $auth_tests_m14
 If $auth_tests_m15
   Return 104
 End
-$auth_tests_t16 = Call 38(181, 9, 10)
+$auth_tests_t16 = Call 38(207, 9, 10)
 $auth_tests_m17 = CmpEq $auth_tests_t16 1
 $auth_tests_m18 = MaskNot $auth_tests_m17
 If $auth_tests_m18
@@ -612,13 +614,13 @@ $broken_login_tests_m15 = MaskNot $broken_login_tests_m14
 If $broken_login_tests_m15
   Return 114
 End
-$broken_login_tests_t16 = Call 38(190, 10, 5)
+$broken_login_tests_t16 = Call 38(216, 10, 5)
 $broken_login_tests_m17 = CmpEq $broken_login_tests_t16 1
 $broken_login_tests_m18 = MaskNot $broken_login_tests_m17
 If $broken_login_tests_m18
   Return 115
 End
-$broken_login_tests_t19 = Call 38(200, 7, 5)
+$broken_login_tests_t19 = Call 38(226, 7, 5)
 $broken_login_tests_m20 = CmpEq $broken_login_tests_t19 1
 $broken_login_tests_m21 = MaskNot $broken_login_tests_m20
 If $broken_login_tests_m21
@@ -774,7 +776,7 @@ If $malformed_one_m3
   Return 0
 End
 %off = Call pg::simple(3)
-%rc = Call 25(%off, 262, 1)
+%rc = Call 25(%off, 288, 1)
 $malformed_one_t4 = Add %off 1
 %rc = Call 35($malformed_one_t4, %i, 2)
 %r = Call pg::run_simple()
@@ -851,7 +853,7 @@ Block
       Return 330
     End
     %off = Call pg::stmt(9, 2)
-    %rc = Call 25(%off, 263, 1)
+    %rc = Call 25(%off, 289, 1)
     $malformed_tests_t12 = Add %off 1
     %rc = Call 35($malformed_tests_t12, %j, 1)
     %sc0 = 1
@@ -1055,9 +1057,10 @@ local %sc4 = 4
 local %sc5 = 5
 local %sc6 = 6
 local %sc7 = 7
-local %sc8 = 8
-local %sc9 = 9
-local %before = 10
+local %before = 8
+local %sc8 = 9
+local %sc9 = 10
+local %sc10 = 11
 
 %sc0 = 1
 $lost_tests_t1 = Call 36(63, 5)
@@ -1215,93 +1218,102 @@ $lost_tests_m83 = CmpEq %sc6 1
 If $lost_tests_m83
   Return 506
 End
-%before = -1
 %sc7 = 1
 $lost_tests_t84 = Call pg::connect()
 $lost_tests_m85 = CmpEq $lost_tests_t84 0
 $lost_tests_m86 = MaskNot $lost_tests_m85
 $lost_tests_m87 = MaskNot $lost_tests_m86
 If $lost_tests_m87
-  $lost_tests_t87a = Call 29(255, 7)
-  $lost_tests_m87b = CmpEq $lost_tests_t87a 1
-  If $lost_tests_m87b
-    $lost_tests_t87c = Call pg::next_row()
-    $lost_tests_m87d = CmpEq $lost_tests_t87c 1
-    If $lost_tests_m87d
-      %before = Call pg::col_i64(0)
-      $lost_tests_t88 = Call pg::tx_begin()
-      $lost_tests_m89 = CmpEq $lost_tests_t88 0
-      $lost_tests_m90 = MaskNot $lost_tests_m89
-      $lost_tests_m91 = MaskNot $lost_tests_m90
-      If $lost_tests_m91
-        $lost_tests_t92 = Call pg::tx_commit()
-        $lost_tests_m93 = CmpEq $lost_tests_t92 -6
-        $lost_tests_m94 = MaskNot $lost_tests_m93
-        $lost_tests_m95 = MaskNot $lost_tests_m94
-        If $lost_tests_m95
-          $lost_tests_t96 = Call pg::state()
-          $lost_tests_m97 = CmpEq $lost_tests_t96 0
-          $lost_tests_m98 = MaskNot $lost_tests_m97
-          $lost_tests_m99 = MaskNot $lost_tests_m98
-          If $lost_tests_m99
-            %sc7 = 0
-          End
-        End
-      End
+  $lost_tests_t88 = Call 29(281, 7)
+  $lost_tests_m89 = CmpEq $lost_tests_t88 1
+  $lost_tests_m90 = MaskNot $lost_tests_m89
+  $lost_tests_m91 = MaskNot $lost_tests_m90
+  If $lost_tests_m91
+    $lost_tests_t92 = Call pg::next_row()
+    $lost_tests_m93 = CmpEq $lost_tests_t92 1
+    $lost_tests_m94 = MaskNot $lost_tests_m93
+    $lost_tests_m95 = MaskNot $lost_tests_m94
+    If $lost_tests_m95
+      %sc7 = 0
     End
   End
 End
-$lost_tests_m100 = CmpEq %sc7 1
-If $lost_tests_m100
+$lost_tests_m96 = CmpEq %sc7 1
+If $lost_tests_m96
   Return 507
 End
+%before = Call pg::col_i64(0)
 %sc8 = 1
-$lost_tests_t101 = Call pg::tx_commit()
-$lost_tests_m102 = CmpEq $lost_tests_t101 -2
-$lost_tests_m103 = MaskNot $lost_tests_m102
-$lost_tests_m104 = MaskNot $lost_tests_m103
-If $lost_tests_m104
-  $lost_tests_t105 = Call 34(1)
-  $lost_tests_m106 = CmpEq $lost_tests_t105 -2
-  $lost_tests_m107 = MaskNot $lost_tests_m106
-  $lost_tests_m108 = MaskNot $lost_tests_m107
-  If $lost_tests_m108
-    %sc8 = 0
+$lost_tests_t97 = Call pg::tx_begin()
+$lost_tests_m98 = CmpEq $lost_tests_t97 0
+$lost_tests_m99 = MaskNot $lost_tests_m98
+$lost_tests_m100 = MaskNot $lost_tests_m99
+If $lost_tests_m100
+  $lost_tests_t101 = Call pg::tx_commit()
+  $lost_tests_m102 = CmpEq $lost_tests_t101 -6
+  $lost_tests_m103 = MaskNot $lost_tests_m102
+  $lost_tests_m104 = MaskNot $lost_tests_m103
+  If $lost_tests_m104
+    $lost_tests_t105 = Call pg::state()
+    $lost_tests_m106 = CmpEq $lost_tests_t105 0
+    $lost_tests_m107 = MaskNot $lost_tests_m106
+    $lost_tests_m108 = MaskNot $lost_tests_m107
+    If $lost_tests_m108
+      %sc8 = 0
+    End
   End
 End
 $lost_tests_m109 = CmpEq %sc8 1
 If $lost_tests_m109
-  Return 508
+  Return 507
 End
 %sc9 = 1
-$lost_tests_t110 = Call pg::connect()
-$lost_tests_m111 = CmpEq $lost_tests_t110 0
+$lost_tests_t110 = Call pg::tx_commit()
+$lost_tests_m111 = CmpEq $lost_tests_t110 -2
 $lost_tests_m112 = MaskNot $lost_tests_m111
 $lost_tests_m113 = MaskNot $lost_tests_m112
 If $lost_tests_m113
-  $lost_tests_t114 = Call 29(255, 7)
-  $lost_tests_m115 = CmpEq $lost_tests_t114 1
+  $lost_tests_t114 = Call 34(1)
+  $lost_tests_m115 = CmpEq $lost_tests_t114 -2
   $lost_tests_m116 = MaskNot $lost_tests_m115
   $lost_tests_m117 = MaskNot $lost_tests_m116
   If $lost_tests_m117
-    $lost_tests_t118 = Call pg::next_row()
-    $lost_tests_m119 = CmpEq $lost_tests_t118 1
-    $lost_tests_m120 = MaskNot $lost_tests_m119
-    $lost_tests_m121 = MaskNot $lost_tests_m120
-    If $lost_tests_m121
-      %sc9 = 0
+    %sc9 = 0
+  End
+End
+$lost_tests_m118 = CmpEq %sc9 1
+If $lost_tests_m118
+  Return 508
+End
+%sc10 = 1
+$lost_tests_t119 = Call pg::connect()
+$lost_tests_m120 = CmpEq $lost_tests_t119 0
+$lost_tests_m121 = MaskNot $lost_tests_m120
+$lost_tests_m122 = MaskNot $lost_tests_m121
+If $lost_tests_m122
+  $lost_tests_t123 = Call 29(281, 7)
+  $lost_tests_m124 = CmpEq $lost_tests_t123 1
+  $lost_tests_m125 = MaskNot $lost_tests_m124
+  $lost_tests_m126 = MaskNot $lost_tests_m125
+  If $lost_tests_m126
+    $lost_tests_t127 = Call pg::next_row()
+    $lost_tests_m128 = CmpEq $lost_tests_t127 1
+    $lost_tests_m129 = MaskNot $lost_tests_m128
+    $lost_tests_m130 = MaskNot $lost_tests_m129
+    If $lost_tests_m130
+      %sc10 = 0
     End
   End
 End
-$lost_tests_m122 = CmpEq %sc9 1
-If $lost_tests_m122
+$lost_tests_m131 = CmpEq %sc10 1
+If $lost_tests_m131
   Return 509
 End
-$lost_tests_t123 = Call pg::col_i64(0)
-$lost_tests_t126 = Add %before 1
-$lost_tests_m124 = CmpEq $lost_tests_t123 $lost_tests_t126
-$lost_tests_m125 = MaskNot $lost_tests_m124
-If $lost_tests_m125
+$lost_tests_t132 = Call pg::col_i64(0)
+$lost_tests_t133 = Add %before 1
+$lost_tests_m134 = CmpEq $lost_tests_t132 $lost_tests_t133
+$lost_tests_m135 = MaskNot $lost_tests_m134
+If $lost_tests_m135
   Return 510
 End
 Return 0
@@ -1436,6 +1448,12 @@ End 0
 Func 50
 local %rc = 0
 local %sc0 = 1
+local %t0 = 2
+local %sc1 = 3
+local %ms = 4
+local %sc2 = 5
+local %sc3 = 6
+local %sc4 = 7
 
 $timeout_tests_t1 = Call 49(16436)
 $timeout_tests_m2 = CmpEq $timeout_tests_t1 1
@@ -1469,6 +1487,102 @@ If $timeout_tests_m15
   Return 702
 End
 %rc = Call pg::set_addr(2130706433, 16435)
+$timeout_tests_t16 = Call pg::config(100, 500)
+$timeout_tests_m17 = CmpEq $timeout_tests_t16 0
+$timeout_tests_m18 = MaskNot $timeout_tests_m17
+If $timeout_tests_m18
+  Return 703
+End
+%t0 = SysClockGettime 1
+%sc1 = 1
+$timeout_tests_t19 = Call 36(175, 11)
+$timeout_tests_m20 = CmpEq $timeout_tests_t19 -4
+$timeout_tests_m21 = MaskNot $timeout_tests_m20
+$timeout_tests_m22 = MaskNot $timeout_tests_m21
+If $timeout_tests_m22
+  $timeout_tests_t23 = Call pg::cause()
+  $timeout_tests_m24 = CmpEq $timeout_tests_t23 3
+  $timeout_tests_m25 = MaskNot $timeout_tests_m24
+  $timeout_tests_m26 = MaskNot $timeout_tests_m25
+  If $timeout_tests_m26
+    $timeout_tests_t27 = Call pg::state()
+    $timeout_tests_m28 = CmpEq $timeout_tests_t27 0
+    $timeout_tests_m29 = MaskNot $timeout_tests_m28
+    $timeout_tests_m30 = MaskNot $timeout_tests_m29
+    If $timeout_tests_m30
+      %sc1 = 0
+    End
+  End
+End
+$timeout_tests_m31 = CmpEq %sc1 1
+If $timeout_tests_m31
+  Return 704
+End
+$timeout_tests_t33 = SysClockGettime 1
+$timeout_tests_t32 = Sub $timeout_tests_t33 %t0
+%ms = Div $timeout_tests_t32 1000000
+%sc2 = 1
+$timeout_tests_m34 = CmpLt %ms 90
+$timeout_tests_m35 = MaskNot $timeout_tests_m34
+If $timeout_tests_m35
+  $timeout_tests_m36 = CmpGt %ms 400
+  $timeout_tests_m37 = MaskNot $timeout_tests_m36
+  If $timeout_tests_m37
+    %sc2 = 0
+  End
+End
+$timeout_tests_m38 = CmpEq %sc2 1
+If $timeout_tests_m38
+  Return 705
+End
+$timeout_tests_t39 = Call pg::config(500, 500)
+$timeout_tests_m40 = CmpEq $timeout_tests_t39 0
+$timeout_tests_m41 = MaskNot $timeout_tests_m40
+If $timeout_tests_m41
+  Return 706
+End
+%t0 = SysClockGettime 1
+%sc3 = 1
+$timeout_tests_t42 = Call 36(186, 15)
+$timeout_tests_m43 = CmpEq $timeout_tests_t42 -4
+$timeout_tests_m44 = MaskNot $timeout_tests_m43
+$timeout_tests_m45 = MaskNot $timeout_tests_m44
+If $timeout_tests_m45
+  $timeout_tests_t46 = Call pg::cause()
+  $timeout_tests_m47 = CmpEq $timeout_tests_t46 3
+  $timeout_tests_m48 = MaskNot $timeout_tests_m47
+  $timeout_tests_m49 = MaskNot $timeout_tests_m48
+  If $timeout_tests_m49
+    $timeout_tests_t50 = Call pg::state()
+    $timeout_tests_m51 = CmpEq $timeout_tests_t50 0
+    $timeout_tests_m52 = MaskNot $timeout_tests_m51
+    $timeout_tests_m53 = MaskNot $timeout_tests_m52
+    If $timeout_tests_m53
+      %sc3 = 0
+    End
+  End
+End
+$timeout_tests_m54 = CmpEq %sc3 1
+If $timeout_tests_m54
+  Return 707
+End
+$timeout_tests_t56 = SysClockGettime 1
+$timeout_tests_t55 = Sub $timeout_tests_t56 %t0
+%ms = Div $timeout_tests_t55 1000000
+%sc4 = 1
+$timeout_tests_m57 = CmpLt %ms 480
+$timeout_tests_m58 = MaskNot $timeout_tests_m57
+If $timeout_tests_m58
+  $timeout_tests_m59 = CmpGt %ms 900
+  $timeout_tests_m60 = MaskNot $timeout_tests_m59
+  If $timeout_tests_m60
+    %sc4 = 0
+  End
+End
+$timeout_tests_m61 = CmpEq %sc4 1
+If $timeout_tests_m61
+  Return 708
+End
 Return 0
 End 0
 
@@ -1557,7 +1671,7 @@ If $fuzz_one_m3
   Return 0
 End
 %off = Call pg::simple(6)
-%rc = Call 25(%off, 264, 1)
+%rc = Call 25(%off, 290, 1)
 $fuzz_one_t4 = Add %off 1
 %rc = Call 35($fuzz_one_t4, %i, 5)
 %r = Call pg::run_simple()
@@ -1569,7 +1683,7 @@ If $fuzz_one_m7
   Return 0
 End
 %off = Call pg::stmt(10, 6)
-%rc = Call 25(%off, 265, 1)
+%rc = Call 25(%off, 291, 1)
 $fuzz_one_t8 = Add %off 1
 %rc = Call 35($fuzz_one_t8, %i, 5)
 %r = Call 34(10)
@@ -1708,12 +1822,12 @@ If $setup_m15
   Return 2
 End
 %sc1 = 1
-$setup_t16 = Call 28(1, 207, 2)
+$setup_t16 = Call 28(1, 233, 2)
 $setup_m17 = CmpEq $setup_t16 0
 $setup_m18 = MaskNot $setup_m17
 $setup_m19 = MaskNot $setup_m18
 If $setup_m19
-  $setup_t20 = Call 28(2, 209, 5)
+  $setup_t20 = Call 28(2, 235, 5)
   $setup_m21 = CmpEq $setup_t20 0
   $setup_m22 = MaskNot $setup_m21
   $setup_m23 = MaskNot $setup_m22
@@ -1726,12 +1840,12 @@ If $setup_m24
   Return 3
 End
 %sc2 = 1
-$setup_t25 = Call 28(3, 214, 9)
+$setup_t25 = Call 28(3, 240, 9)
 $setup_m26 = CmpEq $setup_t25 0
 $setup_m27 = MaskNot $setup_m26
 $setup_m28 = MaskNot $setup_m27
 If $setup_m28
-  $setup_t29 = Call 28(4, 223, 10)
+  $setup_t29 = Call 28(4, 249, 10)
   $setup_m30 = CmpEq $setup_t29 0
   $setup_m31 = MaskNot $setup_m30
   $setup_m32 = MaskNot $setup_m31
@@ -1744,12 +1858,12 @@ If $setup_m33
   Return 4
 End
 %sc3 = 1
-$setup_t34 = Call 28(5, 233, 4)
+$setup_t34 = Call 28(5, 259, 4)
 $setup_m35 = CmpEq $setup_t34 0
 $setup_m36 = MaskNot $setup_m35
 $setup_m37 = MaskNot $setup_m36
 If $setup_m37
-  $setup_t38 = Call 28(6, 237, 5)
+  $setup_t38 = Call 28(6, 263, 5)
   $setup_m39 = CmpEq $setup_t38 0
   $setup_m40 = MaskNot $setup_m39
   $setup_m41 = MaskNot $setup_m40
@@ -1762,12 +1876,12 @@ If $setup_m42
   Return 5
 End
 %sc4 = 1
-$setup_t43 = Call 28(7, 242, 4)
+$setup_t43 = Call 28(7, 268, 4)
 $setup_m44 = CmpEq $setup_t43 0
 $setup_m45 = MaskNot $setup_m44
 $setup_m46 = MaskNot $setup_m45
 If $setup_m46
-  $setup_t47 = Call 28(8, 246, 9)
+  $setup_t47 = Call 28(8, 272, 9)
   $setup_m48 = CmpEq $setup_t47 0
   $setup_m49 = MaskNot $setup_m48
   $setup_m50 = MaskNot $setup_m49

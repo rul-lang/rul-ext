@@ -46,19 +46,19 @@ export func pg_core::simple_len 56
 export func pg_core::fixed 57
 export func pg_core::exchange 59
 export func pg_core::start 60
-export func pg_core::describing 70
-export func pg_core::mark_prepared 71
-export func pg_core::forget_if_stale 72
-export func pg_core::feed 76
-export func pg::affected 77
-export func pg::sqlstate 78
-export func pg::message 79
-export func pg::next_row 80
-export func pg::col_len 82
-export func pg::col_off 83
-export func pg::col_i64 85
-export func pg::col_bool 86
-export func pg::col_f64 90
+export func pg_core::describing 72
+export func pg_core::mark_prepared 73
+export func pg_core::forget_if_stale 74
+export func pg_core::feed 78
+export func pg::affected 79
+export func pg::sqlstate 80
+export func pg::message 81
+export func pg::next_row 82
+export func pg::col_len 84
+export func pg::col_off 85
+export func pg::col_i64 87
+export func pg::col_bool 88
+export func pg::col_f64 92
 
 # Every loop is bounded by proof 1.
 proof 1 rule=loop_bound target=0 lo=0 hi=1000000 witness=0
@@ -130,33 +130,35 @@ proof auto rule=func_sig target=60 lo=1 hi=i64 witness=i64
 proof auto rule=func_sig target=61 lo=1 hi=i64 witness=i64
 proof auto rule=func_sig target=62 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=63 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=64 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=64 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=65 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=66 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=67 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=67 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=68 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=69 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=70 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=71 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=70 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=71 lo=2 hi=i64,i64 witness=i64
 proof auto rule=func_sig target=72 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=73 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=74 lo=2 hi=i64,i64 witness=i64
-proof auto rule=func_sig target=75 lo=3 hi=i64,i64,i64 witness=i64
-proof auto rule=func_sig target=76 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=77 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=78 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=73 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=74 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=75 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=76 lo=2 hi=i64,i64 witness=i64
+proof auto rule=func_sig target=77 lo=3 hi=i64,i64,i64 witness=i64
+proof auto rule=func_sig target=78 lo=1 hi=i64 witness=i64
 proof auto rule=func_sig target=79 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=80 lo=0 hi=0 witness=i64
-proof auto rule=func_sig target=81 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=82 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=81 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=82 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=83 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=84 lo=0 hi=0 witness=i64
+proof auto rule=func_sig target=84 lo=1 hi=i64 witness=i64
 proof auto rule=func_sig target=85 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=86 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=86 lo=0 hi=0 witness=i64
 proof auto rule=func_sig target=87 lo=1 hi=i64 witness=i64
-proof auto rule=func_sig target=88 lo=2 hi=i64,i64 witness=f64
-proof auto rule=func_sig target=89 lo=0 hi=0 witness=f64
-proof auto rule=func_sig target=90 lo=1 hi=i64 witness=f64
+proof auto rule=func_sig target=88 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=89 lo=1 hi=i64 witness=i64
+proof auto rule=func_sig target=90 lo=2 hi=i64,i64 witness=f64
+proof auto rule=func_sig target=91 lo=0 hi=0 witness=f64
+proof auto rule=func_sig target=92 lo=1 hi=i64 witness=f64
 
 func_region_effect func=0 slots=0,1,2 pre=owned post=owned
 func_region_effect func=1 slots=0,1,2 pre=owned post=owned
@@ -249,6 +251,8 @@ func_region_effect func=87 slots=0,1,2 pre=owned post=owned
 func_region_effect func=88 slots=0,1,2 pre=owned post=owned
 func_region_effect func=89 slots=0,1,2 pre=owned post=owned
 func_region_effect func=90 slots=0,1,2 pre=owned post=owned
+func_region_effect func=91 slots=0,1,2 pre=owned post=owned
+func_region_effect func=92 slots=0,1,2 pre=owned post=owned
 
 # Constant bytes.
 data seg 0 {
@@ -2757,6 +2761,7 @@ RegionStore i64x1 2 12 -1
 RegionStore i64x1 2 9 0
 RegionStore i64x1 2 39 0
 RegionStore i64x1 2 32 0
+RegionStore i64x1 2 152 0
 Return 0
 End 0
 
@@ -3005,9 +3010,137 @@ End
 Return %i
 End 0
 
+# sasl_finish()
+Func 64
+local %rlen = 0
+local %n = 1
+local %nlen = 2
+local %p = 3
+local %cfwp = 4
+local %a = 5
+local %alen = 6
+local %j = 7
+
+%rlen = RegionLoad i64x1 2 153
+%n = RegionLoad i64x1 2 154
+%nlen = RegionLoad i64x1 2 34
+_ = Call 16(3840, 32)
+_ = Call 6(4448, 434, 10)
+_ = Call 17(4448, 10, 3872)
+_ = Call 6(4448, 444, 10)
+_ = Call 17(4448, 10, 3936)
+_ = Call 14(3872, 32, 3904)
+%p = Call 6(1664, 427, 7)
+$sasl_finish_t1 = Add %rlen 2
+%p = Call 7(%p, 1152, $sasl_finish_t1)
+%cfwp = Sub %p 1664
+$sasl_finish_t2 = Add %nlen 5
+%a = Call 7(2176, 1027, $sasl_finish_t2)
+%a = Call 3(%a, 44)
+%a = Call 7(%a, 1152, %n)
+%a = Call 3(%a, 44)
+%a = Call 7(%a, 1664, %cfwp)
+%alen = Sub %a 2176
+_ = Call 16(3904, 32)
+_ = Call 17(2176, %alen, 3968)
+%j = 0
+Block
+  Loop proof=1
+    $sasl_finish_m3 = CmpLt %j 32
+    $sasl_finish_m4 = MaskNot $sasl_finish_m3
+    BrIf $sasl_finish_m4 1
+    $sasl_finish_t5 = Add 3872 %j
+    $sasl_finish_t8 = Add 3872 %j
+    $sasl_finish_u9 = RegionLoad u8x1 0 $sasl_finish_t8
+    $sasl_finish_t7 = Cast $sasl_finish_u9
+    $sasl_finish_t11 = Add 3968 %j
+    $sasl_finish_u12 = RegionLoad u8x1 0 $sasl_finish_t11
+    $sasl_finish_t10 = Cast $sasl_finish_u12
+    $sasl_finish_t6 = BitXor $sasl_finish_t7 $sasl_finish_t10
+    $sasl_finish_b13 = Cast u8x1 $sasl_finish_t6
+    RegionStore u8x1 0 $sasl_finish_t5 $sasl_finish_b13
+    %j = Add %j 1
+    Br 0
+  End
+End
+_ = Call 16(3936, 32)
+_ = Call 17(2176, %alen, 4416)
+%p = Call 3(270336, 112)
+%p = Call 5(%p, 0)
+%p = Call 7(%p, 1664, %cfwp)
+%p = Call 3(%p, 44)
+%p = Call 3(%p, 112)
+%p = Call 3(%p, 61)
+$sasl_finish_t14 = Call 18(3872, 32, %p)
+%p = Add %p $sasl_finish_t14
+$sasl_finish_t16 = Sub %p 270336
+$sasl_finish_t15 = Sub $sasl_finish_t16 1
+_ = Call 5(270337, $sasl_finish_t15)
+RegionStore i64x1 2 31 270336
+$sasl_finish_t17 = Sub %p 270336
+RegionStore i64x1 2 32 $sasl_finish_t17
+RegionStore i64x1 2 33 2
+Return 0
+End 0
+
+# sasl_step()
+#   Runs one slice of PBKDF2; returns 1 while more slices remain, 0 when done.
+Func 65
+local %rem = 0
+local %steps = 1
+local %it = 2
+local %j = 3
+
+%rem = RegionLoad i64x1 2 152
+%steps = %rem
+$sasl_step_m1 = CmpGt %steps 4096
+If $sasl_step_m1
+  %steps = 4096
+End
+%it = 0
+Block
+  Loop proof=1
+    $sasl_step_m2 = CmpLt %it %steps
+    $sasl_step_m3 = MaskNot $sasl_step_m2
+    BrIf $sasl_step_m3 1
+    _ = Call 17(4000, 32, 4000)
+    %j = 0
+    Block
+      Loop proof=1
+        $sasl_step_m4 = CmpLt %j 32
+        $sasl_step_m5 = MaskNot $sasl_step_m4
+        BrIf $sasl_step_m5 1
+        $sasl_step_t6 = Add 3840 %j
+        $sasl_step_t9 = Add 3840 %j
+        $sasl_step_u10 = RegionLoad u8x1 0 $sasl_step_t9
+        $sasl_step_t8 = Cast $sasl_step_u10
+        $sasl_step_t12 = Add 4000 %j
+        $sasl_step_u13 = RegionLoad u8x1 0 $sasl_step_t12
+        $sasl_step_t11 = Cast $sasl_step_u13
+        $sasl_step_t7 = BitXor $sasl_step_t8 $sasl_step_t11
+        $sasl_step_b14 = Cast u8x1 $sasl_step_t7
+        RegionStore u8x1 0 $sasl_step_t6 $sasl_step_b14
+        %j = Add %j 1
+        Br 0
+      End
+    End
+    %it = Add %it 1
+    Br 0
+  End
+End
+%rem = Sub %rem %steps
+RegionStore i64x1 2 152 %rem
+$sasl_step_m15 = CmpGt %rem 0
+If $sasl_step_m15
+  Return 1
+End
+$sasl_step_t16 = Call 64()
+Return $sasl_step_t16
+End 0
+
 # sasl_continue(body, n)
 #   Checks server-first-message and builds client-final-message.
-Func 64
+Func 66
 local %body = 0
 local %n = 1
 local %sc0 = 2
@@ -3029,12 +3162,6 @@ local %iterations = 17
 local %sc6 = 18
 local %d = 19
 local %sc7 = 20
-local %it = 21
-local %j = 22
-local %p = 23
-local %cfwp = 24
-local %a = 25
-local %alen = 26
 
 %sc0 = 1
 $sasl_continue_t1 = RegionLoad i64x1 2 33
@@ -3260,98 +3387,16 @@ _ = Call 5($sasl_continue_t105, 1)
 $sasl_continue_t106 = Add %slen 4
 _ = Call 17(3712, $sasl_continue_t106, 4000)
 _ = Call 7(3840, 4000, 32)
-%it = 1
-Block
-  Loop proof=1
-    $sasl_continue_m107 = CmpLt %it %iterations
-    $sasl_continue_m108 = MaskNot $sasl_continue_m107
-    BrIf $sasl_continue_m108 1
-    _ = Call 17(4000, 32, 4000)
-    %j = 0
-    Block
-      Loop proof=1
-        $sasl_continue_m109 = CmpLt %j 32
-        $sasl_continue_m110 = MaskNot $sasl_continue_m109
-        BrIf $sasl_continue_m110 1
-        $sasl_continue_t111 = Add 3840 %j
-        $sasl_continue_t114 = Add 3840 %j
-        $sasl_continue_u115 = RegionLoad u8x1 0 $sasl_continue_t114
-        $sasl_continue_t113 = Cast $sasl_continue_u115
-        $sasl_continue_t117 = Add 4000 %j
-        $sasl_continue_u118 = RegionLoad u8x1 0 $sasl_continue_t117
-        $sasl_continue_t116 = Cast $sasl_continue_u118
-        $sasl_continue_t112 = BitXor $sasl_continue_t113 $sasl_continue_t116
-        $sasl_continue_b119 = Cast u8x1 $sasl_continue_t112
-        RegionStore u8x1 0 $sasl_continue_t111 $sasl_continue_b119
-        %j = Add %j 1
-        Br 0
-      End
-    End
-    %it = Add %it 1
-    Br 0
-  End
-End
-_ = Call 16(3840, 32)
-_ = Call 6(4448, 434, 10)
-_ = Call 17(4448, 10, 3872)
-_ = Call 6(4448, 444, 10)
-_ = Call 17(4448, 10, 3936)
-_ = Call 14(3872, 32, 3904)
-%p = Call 6(1664, 427, 7)
-$sasl_continue_t120 = Add %rlen 2
-%p = Call 7(%p, 1152, $sasl_continue_t120)
-%cfwp = Sub %p 1664
-$sasl_continue_t121 = Add %nlen 5
-%a = Call 7(2176, 1027, $sasl_continue_t121)
-%a = Call 3(%a, 44)
-%a = Call 7(%a, 1152, %n)
-%a = Call 3(%a, 44)
-%a = Call 7(%a, 1664, %cfwp)
-%alen = Sub %a 2176
-_ = Call 16(3904, 32)
-_ = Call 17(2176, %alen, 3968)
-%j = 0
-Block
-  Loop proof=1
-    $sasl_continue_m122 = CmpLt %j 32
-    $sasl_continue_m123 = MaskNot $sasl_continue_m122
-    BrIf $sasl_continue_m123 1
-    $sasl_continue_t124 = Add 3872 %j
-    $sasl_continue_t127 = Add 3872 %j
-    $sasl_continue_u128 = RegionLoad u8x1 0 $sasl_continue_t127
-    $sasl_continue_t126 = Cast $sasl_continue_u128
-    $sasl_continue_t130 = Add 3968 %j
-    $sasl_continue_u131 = RegionLoad u8x1 0 $sasl_continue_t130
-    $sasl_continue_t129 = Cast $sasl_continue_u131
-    $sasl_continue_t125 = BitXor $sasl_continue_t126 $sasl_continue_t129
-    $sasl_continue_b132 = Cast u8x1 $sasl_continue_t125
-    RegionStore u8x1 0 $sasl_continue_t124 $sasl_continue_b132
-    %j = Add %j 1
-    Br 0
-  End
-End
-_ = Call 16(3936, 32)
-_ = Call 17(2176, %alen, 4416)
-%p = Call 3(270336, 112)
-%p = Call 5(%p, 0)
-%p = Call 7(%p, 1664, %cfwp)
-%p = Call 3(%p, 44)
-%p = Call 3(%p, 112)
-%p = Call 3(%p, 61)
-$sasl_continue_t133 = Call 18(3872, 32, %p)
-%p = Add %p $sasl_continue_t133
-$sasl_continue_t135 = Sub %p 270336
-$sasl_continue_t134 = Sub $sasl_continue_t135 1
-_ = Call 5(270337, $sasl_continue_t134)
-RegionStore i64x1 2 31 270336
-$sasl_continue_t136 = Sub %p 270336
-RegionStore i64x1 2 32 $sasl_continue_t136
-RegionStore i64x1 2 33 2
+$sasl_continue_t107 = Sub %iterations 1
+RegionStore i64x1 2 152 $sasl_continue_t107
+RegionStore i64x1 2 153 %rlen
+RegionStore i64x1 2 154 %n
+_ = Call 65()
 Return 0
 End 0
 
 # wipe()
-Func 65
+Func 67
 local %i = 0
 
 _ = Call 9(1024, 3584)
@@ -3371,7 +3416,7 @@ Return 0
 End 0
 
 # sasl_final(body, n)
-Func 66
+Func 68
 local %body = 0
 local %n = 1
 local %sc0 = 2
@@ -3453,12 +3498,12 @@ If $sasl_final_m38
   Return $sasl_final_t39
 End
 RegionStore i64x1 2 33 3
-_ = Call 65()
+_ = Call 67()
 Return 0
 End 0
 
 # auth(body, n)
-Func 67
+Func 69
 local %body = 0
 local %n = 1
 local %sc0 = 2
@@ -3522,14 +3567,14 @@ $auth_m25 = CmpEq %kind 11
 If $auth_m25
   $auth_t27 = Add %body 4
   $auth_t28 = Sub %n 4
-  $auth_t26 = Call 64($auth_t27, $auth_t28)
+  $auth_t26 = Call 66($auth_t27, $auth_t28)
   Return $auth_t26
 End
 $auth_m29 = CmpEq %kind 12
 If $auth_m29
   $auth_t31 = Add %body 4
   $auth_t32 = Sub %n 4
-  $auth_t30 = Call 66($auth_t31, $auth_t32)
+  $auth_t30 = Call 68($auth_t31, $auth_t32)
   Return $auth_t30
 End
 $auth_t33 = Call 61(10)
@@ -3538,7 +3583,7 @@ End 0
 
 # error(body, n)
 #   ErrorResponse: records SQLSTATE and message; -1 when the session is over.
-Func 68
+Func 70
 local %body = 0
 local %n = 1
 local %i = 2
@@ -3693,7 +3738,7 @@ End 0
 
 # describe(body, n)
 #   RowDescription: remembers which columns of the statement are float4/float8.
-Func 69
+Func 71
 local %body = 0
 local %n = 1
 local %count = 2
@@ -3926,7 +3971,7 @@ Return 0
 End 0
 
 # data_row(body, n)
-Func 73
+Func 75
 local %body = 0
 local %n = 1
 local %count = 2
@@ -4001,7 +4046,7 @@ End 0
 
 # complete(body, n)
 #   CommandComplete: the last number of the tag is the affected row count.
-Func 74
+Func 76
 local %body = 0
 local %n = 1
 local %sc0 = 2
@@ -4095,7 +4140,7 @@ End 0
 
 # message(t, body, n)
 #   Returns 0 to keep the message, 1 to drop it, 2 on ReadyForQuery, -1 to close.
-Func 75
+Func 77
 local %t = 0
 local %body = 1
 local %n = 2
@@ -4129,7 +4174,7 @@ If $message_m7
 End
 $message_m8 = CmpEq %t 69
 If $message_m8
-  $message_t9 = Call 68(%body, %n)
+  $message_t9 = Call 70(%body, %n)
   Return $message_t9
 End
 %phase = RegionLoad i64x1 2 5
@@ -4185,7 +4230,7 @@ $message_m26 = CmpEq %phase 1
 If $message_m26
   $message_m27 = CmpEq %t 82
   If $message_m27
-    $message_t28 = Call 67(%body, %n)
+    $message_t28 = Call 69(%body, %n)
     Return $message_t28
   End
   %sc2 = 1
@@ -4228,7 +4273,7 @@ $message_m43 = CmpEq %phase 2
 If $message_m43
   $message_m44 = CmpEq %t 84
   If $message_m44
-    $message_t45 = Call 69(%body, %n)
+    $message_t45 = Call 71(%body, %n)
     Return $message_t45
   End
   %sc4 = 1
@@ -4258,12 +4303,12 @@ If $message_m43
 End
 $message_m56 = CmpEq %t 68
 If $message_m56
-  $message_t57 = Call 73(%body, %n)
+  $message_t57 = Call 75(%body, %n)
   Return $message_t57
 End
 $message_m58 = CmpEq %t 67
 If $message_m58
-  $message_t59 = Call 74(%body, %n)
+  $message_t59 = Call 76(%body, %n)
   Return $message_t59
 End
 $message_m60 = CmpEq %t 73
@@ -4315,88 +4360,107 @@ local %r = 8
 $feed_t2 = RegionLoad i64x1 2 6
 $feed_t1 = Add $feed_t2 %n
 RegionStore i64x1 2 6 $feed_t1
+$feed_t3 = RegionLoad i64x1 2 152
+$feed_m4 = CmpGt $feed_t3 0
+If $feed_m4
+  $feed_t5 = Call 65()
+  $feed_m6 = CmpEq $feed_t5 1
+  If $feed_m6
+    Return 3
+  End
+  $feed_t7 = RegionLoad i64x1 2 32
+  $feed_m8 = CmpGt $feed_t7 0
+  If $feed_m8
+    Return 2
+  End
+End
 Block
   Loop proof=1
     %chunk0 = 0
     Block
       Loop proof=1
-        $feed_m3 = CmpLt %chunk0 1000000
-        $feed_m4 = MaskNot $feed_m3
-        BrIf $feed_m4 1
+        $feed_m9 = CmpLt %chunk0 1000000
+        $feed_m10 = MaskNot $feed_m9
+        BrIf $feed_m10 1
         %chunk0 = Add %chunk0 1
         %cur = RegionLoad i64x1 2 7
         %w = RegionLoad i64x1 2 43
-        $feed_t5 = RegionLoad i64x1 2 6
-        %avail = Sub $feed_t5 %cur
+        $feed_t11 = RegionLoad i64x1 2 6
+        %avail = Sub $feed_t11 %cur
         %total = 5
-        $feed_m6 = CmpLt %avail 5
-        $feed_m7 = MaskNot $feed_m6
-        If $feed_m7
-          $feed_t8 = Add %cur 1
-          %length = Call 1($feed_t8)
-          $feed_m9 = CmpLt %length 4
-          If $feed_m9
-            $feed_t10 = Call 61(5)
-            Return $feed_t10
+        $feed_m12 = CmpLt %avail 5
+        $feed_m13 = MaskNot $feed_m12
+        If $feed_m13
+          $feed_t14 = Add %cur 1
+          %length = Call 1($feed_t14)
+          $feed_m15 = CmpLt %length 4
+          If $feed_m15
+            $feed_t16 = Call 61(5)
+            Return $feed_t16
           End
           %total = Add %length 1
         End
-        $feed_t11 = Sub %cap %w
-        $feed_m12 = CmpGt %total $feed_t11
-        If $feed_m12
-          $feed_t13 = Call 61(6)
-          Return $feed_t13
+        $feed_t17 = Sub %cap %w
+        $feed_m18 = CmpGt %total $feed_t17
+        If $feed_m18
+          $feed_t19 = Call 61(6)
+          Return $feed_t19
         End
-        $feed_m14 = CmpLt %avail %total
-        If $feed_m14
-          $feed_m15 = CmpEq %cur %w
-          $feed_m16 = MaskNot $feed_m15
-          If $feed_m16
+        $feed_m20 = CmpLt %avail %total
+        If $feed_m20
+          $feed_m21 = CmpEq %cur %w
+          $feed_m22 = MaskNot $feed_m21
+          If $feed_m22
             _ = Call 58(%w, %cur, %avail)
             RegionStore i64x1 2 7 %w
-            $feed_t17 = Add %w %avail
-            RegionStore i64x1 2 6 $feed_t17
+            $feed_t23 = Add %w %avail
+            RegionStore i64x1 2 6 $feed_t23
           End
           Return 0
         End
-        $feed_m18 = CmpEq %cur %w
-        $feed_m19 = MaskNot $feed_m18
-        If $feed_m19
+        $feed_m24 = CmpEq %cur %w
+        $feed_m25 = MaskNot $feed_m24
+        If $feed_m25
           _ = Call 58(%w, %cur, %total)
         End
-        $feed_u21 = RegionLoad u8x1 1 %w
-        $feed_t20 = Cast $feed_u21
-        $feed_t22 = Add %w 5
-        $feed_t23 = Sub %total 5
-        %r = Call 75($feed_t20, $feed_t22, $feed_t23)
-        $feed_m24 = CmpLt %r 0
-        If $feed_m24
+        $feed_u27 = RegionLoad u8x1 1 %w
+        $feed_t26 = Cast $feed_u27
+        $feed_t28 = Add %w 5
+        $feed_t29 = Sub %total 5
+        %r = Call 77($feed_t26, $feed_t28, $feed_t29)
+        $feed_m30 = CmpLt %r 0
+        If $feed_m30
           Return -1
         End
-        $feed_t25 = Add %cur %total
-        RegionStore i64x1 2 7 $feed_t25
-        $feed_m26 = CmpEq %r 1
-        $feed_m27 = MaskNot $feed_m26
-        If $feed_m27
-          $feed_t28 = Add %w %total
-          RegionStore i64x1 2 43 $feed_t28
+        $feed_t31 = Add %cur %total
+        RegionStore i64x1 2 7 $feed_t31
+        $feed_m32 = CmpEq %r 1
+        $feed_m33 = MaskNot $feed_m32
+        If $feed_m33
+          $feed_t34 = Add %w %total
+          RegionStore i64x1 2 43 $feed_t34
         End
-        $feed_m29 = CmpEq %r 2
-        If $feed_m29
+        $feed_t35 = RegionLoad i64x1 2 152
+        $feed_m36 = CmpGt $feed_t35 0
+        If $feed_m36
+          Return 3
+        End
+        $feed_m37 = CmpEq %r 2
+        If $feed_m37
           RegionStore i64x1 2 40 %w
-          $feed_t30 = RegionLoad i64x1 2 15
-          $feed_m31 = CmpEq $feed_t30 0
-          $feed_m32 = MaskNot $feed_m31
-          If $feed_m32
+          $feed_t38 = RegionLoad i64x1 2 15
+          $feed_m39 = CmpEq $feed_t38 0
+          $feed_m40 = MaskNot $feed_m39
+          If $feed_m40
             RegionStore i64x1 2 40 0
             RegionStore i64x1 2 10 0
             RegionStore i64x1 2 9 0
           End
           Return 1
         End
-        $feed_t33 = RegionLoad i64x1 2 32
-        $feed_m34 = CmpGt $feed_t33 0
-        If $feed_m34
+        $feed_t41 = RegionLoad i64x1 2 32
+        $feed_m42 = CmpGt $feed_t41 0
+        If $feed_m42
           Return 2
         End
         Br 0
@@ -4507,7 +4571,7 @@ Return 0
 End 0
 
 # column(c)
-Func 81
+Func 83
 local %c = 0
 local %sc0 = 1
 
@@ -4543,7 +4607,7 @@ Func pg::col_len
 local %c = 0
 local %s = 1
 
-%s = Call 81(%c)
+%s = Call 83(%c)
 $col_len_m1 = CmpLt %s 0
 If $col_len_m1
   Return -1
@@ -4557,7 +4621,7 @@ Func pg::col_off
 local %c = 0
 local %s = 1
 
-%s = Call 81(%c)
+%s = Call 83(%c)
 $col_off_m1 = CmpLt %s 0
 If $col_off_m1
   Return -1
@@ -4567,7 +4631,7 @@ Return $col_off_t2
 End 0
 
 # bad_value()
-Func 84
+Func 86
 
 RegionStore i64x1 2 1 13
 Return 0
@@ -4581,17 +4645,19 @@ local %i = 2
 local %end = 3
 local %neg = 4
 local %sc0 = 5
-local %acc = 6
-local %chunk1 = 7
-local %d = 8
-local %sc2 = 9
+local %sc1 = 6
+local %acc = 7
+local %chunk2 = 8
+local %d = 9
 local %sc3 = 10
 local %sc4 = 11
+local %sc5 = 12
 
-%s = Call 81(%c)
+RegionStore i64x1 2 1 0
+%s = Call 83(%c)
 $col_i64_m1 = CmpLt %s 0
 If $col_i64_m1
-  $col_i64_t2 = Call 84()
+  $col_i64_t2 = Call 86()
   Return $col_i64_t2
 End
 %i = ShrU %s 32
@@ -4613,68 +4679,79 @@ If $col_i64_m8
   %neg = 1
   %i = Add %i 1
 End
+%sc1 = 1
 $col_i64_m9 = CmpLt %i %end
 $col_i64_m10 = MaskNot $col_i64_m9
-If $col_i64_m10
-  $col_i64_t11 = Call 84()
-  Return $col_i64_t11
+$col_i64_m11 = MaskNot $col_i64_m10
+If $col_i64_m11
+  $col_i64_t12 = Sub %end %i
+  $col_i64_m13 = CmpGt $col_i64_t12 19
+  $col_i64_m14 = MaskNot $col_i64_m13
+  If $col_i64_m14
+    %sc1 = 0
+  End
+End
+$col_i64_m15 = CmpEq %sc1 1
+If $col_i64_m15
+  $col_i64_t16 = Call 86()
+  Return $col_i64_t16
 End
 %acc = 0
 Block
   Loop proof=1
-    %chunk1 = 0
+    %chunk2 = 0
     Block
       Loop proof=1
-        $col_i64_m12 = CmpLt %chunk1 1000000
-        $col_i64_m13 = MaskNot $col_i64_m12
-        BrIf $col_i64_m13 1
-        %chunk1 = Add %chunk1 1
-        $col_i64_m14 = CmpLt %i %end
-        $col_i64_m15 = MaskNot $col_i64_m14
-        BrIf $col_i64_m15 3
-        $col_i64_u17 = RegionLoad u8x1 1 %i
-        $col_i64_t16 = Cast $col_i64_u17
-        %d = Sub $col_i64_t16 48
-        %sc2 = 1
-        $col_i64_m18 = CmpLt %d 0
-        $col_i64_m19 = MaskNot $col_i64_m18
-        If $col_i64_m19
-          $col_i64_m20 = CmpGt %d 9
-          $col_i64_m21 = MaskNot $col_i64_m20
-          If $col_i64_m21
-            %sc2 = 0
-          End
-        End
-        $col_i64_m22 = CmpEq %sc2 1
-        If $col_i64_m22
-          $col_i64_t23 = Call 84()
-          Return $col_i64_t23
-        End
+        $col_i64_m17 = CmpLt %chunk2 1000000
+        $col_i64_m18 = MaskNot $col_i64_m17
+        BrIf $col_i64_m18 1
+        %chunk2 = Add %chunk2 1
+        $col_i64_m19 = CmpLt %i %end
+        $col_i64_m20 = MaskNot $col_i64_m19
+        BrIf $col_i64_m20 3
+        $col_i64_u22 = RegionLoad u8x1 1 %i
+        $col_i64_t21 = Cast $col_i64_u22
+        %d = Sub $col_i64_t21 48
         %sc3 = 1
-        $col_i64_m24 = CmpLt %acc -922337203685477580
-        $col_i64_m25 = MaskNot $col_i64_m24
-        If $col_i64_m25
-          %sc4 = 0
-          $col_i64_m26 = CmpEq %acc -922337203685477580
+        $col_i64_m23 = CmpLt %d 0
+        $col_i64_m24 = MaskNot $col_i64_m23
+        If $col_i64_m24
+          $col_i64_m25 = CmpGt %d 9
+          $col_i64_m26 = MaskNot $col_i64_m25
           If $col_i64_m26
-            $col_i64_m27 = CmpGt %d 8
-            If $col_i64_m27
-              %sc4 = 1
-            End
-          End
-          $col_i64_m28 = CmpEq %sc4 1
-          $col_i64_m29 = MaskNot $col_i64_m28
-          If $col_i64_m29
             %sc3 = 0
           End
         End
-        $col_i64_m30 = CmpEq %sc3 1
-        If $col_i64_m30
-          $col_i64_t31 = Call 84()
-          Return $col_i64_t31
+        $col_i64_m27 = CmpEq %sc3 1
+        If $col_i64_m27
+          $col_i64_t28 = Call 86()
+          Return $col_i64_t28
         End
-        $col_i64_t32 = Mul %acc 10
-        %acc = Sub $col_i64_t32 %d
+        %sc4 = 1
+        $col_i64_m29 = CmpLt %acc -922337203685477580
+        $col_i64_m30 = MaskNot $col_i64_m29
+        If $col_i64_m30
+          %sc5 = 0
+          $col_i64_m31 = CmpEq %acc -922337203685477580
+          If $col_i64_m31
+            $col_i64_m32 = CmpGt %d 8
+            If $col_i64_m32
+              %sc5 = 1
+            End
+          End
+          $col_i64_m33 = CmpEq %sc5 1
+          $col_i64_m34 = MaskNot $col_i64_m33
+          If $col_i64_m34
+            %sc4 = 0
+          End
+        End
+        $col_i64_m35 = CmpEq %sc4 1
+        If $col_i64_m35
+          $col_i64_t36 = Call 86()
+          Return $col_i64_t36
+        End
+        $col_i64_t37 = Mul %acc 10
+        %acc = Sub $col_i64_t37 %d
         %i = Add %i 1
         Br 0
       End
@@ -4682,17 +4759,17 @@ Block
     Br 0
   End
 End
-$col_i64_m33 = CmpEq %neg 1
-If $col_i64_m33
+$col_i64_m38 = CmpEq %neg 1
+If $col_i64_m38
   Return %acc
 End
-$col_i64_m34 = CmpEq %acc -9223372036854775808
-If $col_i64_m34
-  $col_i64_t35 = Call 84()
-  Return $col_i64_t35
+$col_i64_m39 = CmpEq %acc -9223372036854775808
+If $col_i64_m39
+  $col_i64_t40 = Call 86()
+  Return $col_i64_t40
 End
-$col_i64_t36 = Sub 0 %acc
-Return $col_i64_t36
+$col_i64_t41 = Sub 0 %acc
+Return $col_i64_t41
 End 0
 
 # col_bool(c)
@@ -4700,8 +4777,10 @@ Func pg::col_bool
 local %c = 0
 local %s = 1
 local %sc0 = 2
+local %b = 3
 
-%s = Call 81(%c)
+RegionStore i64x1 2 1 0
+%s = Call 83(%c)
 %sc0 = 1
 $col_bool_m1 = CmpLt %s 0
 $col_bool_m2 = MaskNot $col_bool_m1
@@ -4716,21 +4795,26 @@ If $col_bool_m2
 End
 $col_bool_m7 = CmpEq %sc0 1
 If $col_bool_m7
-  $col_bool_t8 = Call 84()
+  $col_bool_t8 = Call 86()
   Return $col_bool_t8
 End
-$col_bool_t10 = ShrU %s 32
-$col_bool_u11 = RegionLoad u8x1 1 $col_bool_t10
-$col_bool_t9 = Cast $col_bool_u11
-$col_bool_m12 = CmpEq $col_bool_t9 116
-If $col_bool_m12
+$col_bool_t9 = ShrU %s 32
+$col_bool_u10 = RegionLoad u8x1 1 $col_bool_t9
+%b = Cast $col_bool_u10
+$col_bool_m11 = CmpEq %b 116
+If $col_bool_m11
   Return 1
 End
-Return 0
+$col_bool_m12 = CmpEq %b 102
+If $col_bool_m12
+  Return 0
+End
+$col_bool_t13 = Call 86()
+Return $col_bool_t13
 End 0
 
 # binary(c)
-Func 87
+Func 89
 local %c = 0
 local %id = 1
 local %sc0 = 2
@@ -4768,7 +4852,7 @@ End 0
 
 # ldexp(mantissa, exp)
 #   mantissa * 2^exp; every step is exact when the result is representable.
-Func f64x1 88
+Func f64x1 90
 local %mantissa = 0
 local %exp = 1
 local %d_v = 2
@@ -4849,7 +4933,7 @@ $ldexp_zero = ConstF64 f64x1 const=0.0
 End f64x1 $ldexp_zero
 
 # nan()
-Func f64x1 89
+Func f64x1 91
 local %d_big = 0
 local %d_inf = 1
 local %d_nan = 2
@@ -4891,27 +4975,28 @@ local %d_big = 15
 local %bias = 16
 local %d_minus = 17
 
-%s = Call 81(%c)
+RegionStore i64x1 2 1 0
+%s = Call 83(%c)
 $col_f64_c1 = ConstF64 f64x1 const=0.0
 LocalSet f64x1 2 $col_f64_c1
 $col_f64_m2 = CmpLt %s 0
 If $col_f64_m2
-  _ = Call 84()
-  $col_f64_t3 = Call f64x1 89()
+  _ = Call 86()
+  $col_f64_t3 = Call f64x1 91()
   LocalSet f64x1 2 $col_f64_t3
   $col_f64_d_r4 = LocalGet f64x1 2
   Return f64x1 $col_f64_d_r4
 End
 %off = ShrU %s 32
 %n = BitAnd %s 4294967295
-$col_f64_t5 = Call 87(%c)
+$col_f64_t5 = Call 89(%c)
 $col_f64_m6 = CmpEq $col_f64_t5 0
 If $col_f64_m6
   %v = Call pg::col_i64(%c)
   $col_f64_t7 = RegionLoad i64x1 2 1
   $col_f64_m8 = CmpEq $col_f64_t7 13
   If $col_f64_m8
-    $col_f64_t9 = Call f64x1 89()
+    $col_f64_t9 = Call f64x1 91()
     LocalSet f64x1 2 $col_f64_t9
     $col_f64_d_r10 = LocalGet f64x1 2
     Return f64x1 $col_f64_d_r10
@@ -4933,8 +5018,8 @@ If $col_f64_m14
 End
 $col_f64_m17 = CmpEq %sc0 1
 If $col_f64_m17
-  _ = Call 84()
-  $col_f64_t18 = Call f64x1 89()
+  _ = Call 86()
+  $col_f64_t18 = Call f64x1 91()
   LocalSet f64x1 2 $col_f64_t18
   $col_f64_d_r19 = LocalGet f64x1 2
   Return f64x1 $col_f64_d_r19
@@ -4969,7 +5054,7 @@ If $col_f64_m30
   $col_f64_m31 = CmpEq %frac 0
   $col_f64_m32 = MaskNot $col_f64_m31
   If $col_f64_m32
-    $col_f64_t33 = Call f64x1 89()
+    $col_f64_t33 = Call f64x1 91()
     LocalSet f64x1 2 $col_f64_t33
     $col_f64_d_r34 = LocalGet f64x1 2
     Return f64x1 $col_f64_d_r34
@@ -4986,13 +5071,13 @@ Else
   $col_f64_m40 = CmpEq %exp 0
   If $col_f64_m40
     $col_f64_t42 = Sub 1 %bias
-    $col_f64_t41 = Call f64x1 88(%frac, $col_f64_t42)
+    $col_f64_t41 = Call f64x1 90(%frac, $col_f64_t42)
     LocalSet f64x1 2 $col_f64_t41
   Else
     $col_f64_t45 = Shl 1 %mbits
     $col_f64_t44 = BitOr %frac $col_f64_t45
     $col_f64_t46 = Sub %exp %bias
-    $col_f64_t43 = Call f64x1 88($col_f64_t44, $col_f64_t46)
+    $col_f64_t43 = Call f64x1 90($col_f64_t44, $col_f64_t46)
     LocalSet f64x1 2 $col_f64_t43
   End
 End

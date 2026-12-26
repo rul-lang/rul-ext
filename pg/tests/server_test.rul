@@ -203,7 +203,7 @@ data seg 0 {
   Q_BYTEA = hex "73656c6563742024313a3a62797465612c206f637465745f6c656e6774682824313a3a627974656129"
   Q_I64 = hex "73656c6563742024313a3a696e74382c2024323a3a696e74382c2024313a3a696e74383a3a746578742c2024323a3a696e74383a3a74657874"
   Q_F64 = hex "73656c6563742024313a3a666c6f617438"
-  Q_BOOL = hex "73656c6563742024313a3a626f6f6c2c2024323a3a626f6f6c2c20312e353a3a666c6f6174342c2034323a3a696e74322c20312e32353a3a6e756d65726963"
+  Q_BOOL = hex "73656c6563742024313a3a626f6f6c2c2024323a3a626f6f6c2c20312e353a3a666c6f6174342c2034323a3a696e74322c20312e32353a3a6e756d657269632c206e756c6c3a3a696e74382c202778273a3a74657874"
   Q_NONE = hex "73656c65637420312077686572652066616c7365"
   Q_BIG = hex "73656c65637420692c20726570656174282778272c203130292c2063617365207768656e206920252032203d2030207468656e20272720656e642066726f6d2067656e65726174655f73657269657328312c203130303030292069"
   Q_HUGE = hex "73656c65637420726570656174282778272c203230303030303029"
@@ -1144,8 +1144,15 @@ local %sc0 = 1
 local %sc1 = 2
 local %d_f = 3
 local %sc2 = 4
+local %sc3 = 5
+local %sc4 = 6
+local %sc5 = 7
+local %d_i = 8
+local %sc6 = 9
+local %sc7 = 10
+local %sc8 = 11
 
-$other_types_t1 = Call 35(6, 491, 63)
+$other_types_t1 = Call 35(6, 491, 86)
 $other_types_m2 = CmpEq $other_types_t1 0
 $other_types_m3 = MaskNot $other_types_m2
 If $other_types_m3
@@ -1178,38 +1185,185 @@ $other_types_m14 = CmpEq $other_types_t13 1
 $other_types_m15 = MaskNot $other_types_m14
 $other_types_m16 = MaskNot $other_types_m15
 If $other_types_m16
-  $other_types_t17 = Call pg::col_bool(1)
+  $other_types_t17 = Call pg::cause()
   $other_types_m18 = CmpEq $other_types_t17 0
   $other_types_m19 = MaskNot $other_types_m18
   $other_types_m20 = MaskNot $other_types_m19
   If $other_types_m20
-    %sc1 = 0
+    $other_types_t21 = Call pg::col_bool(1)
+    $other_types_m22 = CmpEq $other_types_t21 0
+    $other_types_m23 = MaskNot $other_types_m22
+    $other_types_m24 = MaskNot $other_types_m23
+    If $other_types_m24
+      $other_types_t25 = Call pg::cause()
+      $other_types_m26 = CmpEq $other_types_t25 0
+      $other_types_m27 = MaskNot $other_types_m26
+      $other_types_m28 = MaskNot $other_types_m27
+      If $other_types_m28
+        %sc1 = 0
+      End
+    End
   End
 End
-$other_types_m21 = CmpEq %sc1 1
-If $other_types_m21
+$other_types_m29 = CmpEq %sc1 1
+If $other_types_m29
   Return 272
 End
-$other_types_t22 = Call f64x1 pg::col_f64(2)
-LocalSet f64x1 3 $other_types_t22
+$other_types_t30 = Call f64x1 pg::col_f64(2)
+LocalSet f64x1 3 $other_types_t30
 %sc2 = 1
-$other_types_d_f23 = LocalGet f64x1 3
-$other_types_c24 = ConstF64 f64x1 const=1.5
-$other_types_m25 = CmpEq f64x1 $other_types_d_f23 $other_types_c24
-$other_types_m26 = MaskNot $other_types_m25
-$other_types_m27 = MaskNot $other_types_m26
-If $other_types_m27
-  $other_types_t28 = Call pg::col_i64(3)
-  $other_types_m29 = CmpEq $other_types_t28 42
-  $other_types_m30 = MaskNot $other_types_m29
-  $other_types_m31 = MaskNot $other_types_m30
-  If $other_types_m31
-    %sc2 = 0
+$other_types_d_f31 = LocalGet f64x1 3
+$other_types_c32 = ConstF64 f64x1 const=1.5
+$other_types_m33 = CmpEq f64x1 $other_types_d_f31 $other_types_c32
+$other_types_m34 = MaskNot $other_types_m33
+$other_types_m35 = MaskNot $other_types_m34
+If $other_types_m35
+  $other_types_t36 = Call pg::cause()
+  $other_types_m37 = CmpEq $other_types_t36 0
+  $other_types_m38 = MaskNot $other_types_m37
+  $other_types_m39 = MaskNot $other_types_m38
+  If $other_types_m39
+    $other_types_t40 = Call pg::col_i64(3)
+    $other_types_m41 = CmpEq $other_types_t40 42
+    $other_types_m42 = MaskNot $other_types_m41
+    $other_types_m43 = MaskNot $other_types_m42
+    If $other_types_m43
+      $other_types_t44 = Call pg::cause()
+      $other_types_m45 = CmpEq $other_types_t44 0
+      $other_types_m46 = MaskNot $other_types_m45
+      $other_types_m47 = MaskNot $other_types_m46
+      If $other_types_m47
+        %sc2 = 0
+      End
+    End
   End
 End
-$other_types_m32 = CmpEq %sc2 1
-If $other_types_m32
+$other_types_m48 = CmpEq %sc2 1
+If $other_types_m48
   Return 273
+End
+%sc3 = 1
+$other_types_t49 = Call pg::col_i64(5)
+$other_types_m50 = CmpEq $other_types_t49 0
+$other_types_m51 = MaskNot $other_types_m50
+$other_types_m52 = MaskNot $other_types_m51
+If $other_types_m52
+  $other_types_t53 = Call pg::cause()
+  $other_types_m54 = CmpEq $other_types_t53 13
+  $other_types_m55 = MaskNot $other_types_m54
+  $other_types_m56 = MaskNot $other_types_m55
+  If $other_types_m56
+    %sc3 = 0
+  End
+End
+$other_types_m57 = CmpEq %sc3 1
+If $other_types_m57
+  Return 274
+End
+%sc4 = 1
+$other_types_t58 = Call pg::col_i64(3)
+$other_types_m59 = CmpEq $other_types_t58 42
+$other_types_m60 = MaskNot $other_types_m59
+$other_types_m61 = MaskNot $other_types_m60
+If $other_types_m61
+  $other_types_t62 = Call pg::cause()
+  $other_types_m63 = CmpEq $other_types_t62 0
+  $other_types_m64 = MaskNot $other_types_m63
+  $other_types_m65 = MaskNot $other_types_m64
+  If $other_types_m65
+    %sc4 = 0
+  End
+End
+$other_types_m66 = CmpEq %sc4 1
+If $other_types_m66
+  Return 275
+End
+%sc5 = 1
+$other_types_t67 = Call pg::col_i64(4)
+$other_types_m68 = CmpEq $other_types_t67 0
+$other_types_m69 = MaskNot $other_types_m68
+$other_types_m70 = MaskNot $other_types_m69
+If $other_types_m70
+  $other_types_t71 = Call pg::cause()
+  $other_types_m72 = CmpEq $other_types_t71 13
+  $other_types_m73 = MaskNot $other_types_m72
+  $other_types_m74 = MaskNot $other_types_m73
+  If $other_types_m74
+    %sc5 = 0
+  End
+End
+$other_types_m75 = CmpEq %sc5 1
+If $other_types_m75
+  Return 276
+End
+$other_types_t76 = Call f64x1 pg::col_f64(3)
+LocalSet f64x1 8 $other_types_t76
+%sc6 = 1
+$other_types_d_i77 = LocalGet f64x1 8
+$other_types_c78 = ConstF64 f64x1 const=42.0
+$other_types_m79 = CmpEq f64x1 $other_types_d_i77 $other_types_c78
+$other_types_m80 = MaskNot $other_types_m79
+$other_types_m81 = MaskNot $other_types_m80
+If $other_types_m81
+  $other_types_t82 = Call pg::cause()
+  $other_types_m83 = CmpEq $other_types_t82 0
+  $other_types_m84 = MaskNot $other_types_m83
+  $other_types_m85 = MaskNot $other_types_m84
+  If $other_types_m85
+    %sc6 = 0
+  End
+End
+$other_types_m86 = CmpEq %sc6 1
+If $other_types_m86
+  Return 277
+End
+%sc7 = 1
+$other_types_t87 = Call pg::col_bool(6)
+$other_types_m88 = CmpEq $other_types_t87 0
+$other_types_m89 = MaskNot $other_types_m88
+$other_types_m90 = MaskNot $other_types_m89
+If $other_types_m90
+  $other_types_t91 = Call pg::cause()
+  $other_types_m92 = CmpEq $other_types_t91 13
+  $other_types_m93 = MaskNot $other_types_m92
+  $other_types_m94 = MaskNot $other_types_m93
+  If $other_types_m94
+    %sc7 = 0
+  End
+End
+$other_types_m95 = CmpEq %sc7 1
+If $other_types_m95
+  Return 278
+End
+%sc8 = 1
+$other_types_t96 = Call pg::col_bool(0)
+$other_types_m97 = CmpEq $other_types_t96 1
+$other_types_m98 = MaskNot $other_types_m97
+$other_types_m99 = MaskNot $other_types_m98
+If $other_types_m99
+  $other_types_t100 = Call pg::cause()
+  $other_types_m101 = CmpEq $other_types_t100 0
+  $other_types_m102 = MaskNot $other_types_m101
+  $other_types_m103 = MaskNot $other_types_m102
+  If $other_types_m103
+    $other_types_t104 = Call pg::col_bool(1)
+    $other_types_m105 = CmpEq $other_types_t104 0
+    $other_types_m106 = MaskNot $other_types_m105
+    $other_types_m107 = MaskNot $other_types_m106
+    If $other_types_m107
+      $other_types_t108 = Call pg::cause()
+      $other_types_m109 = CmpEq $other_types_t108 0
+      $other_types_m110 = MaskNot $other_types_m109
+      $other_types_m111 = MaskNot $other_types_m110
+      If $other_types_m111
+        %sc8 = 0
+      End
+    End
+  End
+End
+$other_types_m112 = CmpEq %sc8 1
+If $other_types_m112
+  Return 279
 End
 Return 0
 End 0
@@ -1229,7 +1383,7 @@ local %sc4 = 9
 local %sc5 = 10
 
 %sc0 = 1
-$result_tests_t1 = Call 35(7, 554, 20)
+$result_tests_t1 = Call 35(7, 577, 20)
 $result_tests_m2 = CmpEq $result_tests_t1 0
 $result_tests_m3 = MaskNot $result_tests_m2
 $result_tests_m4 = MaskNot $result_tests_m3
@@ -1253,7 +1407,7 @@ If $result_tests_m12
   Return 301
 End
 %sc1 = 1
-$result_tests_t13 = Call 35(8, 574, 91)
+$result_tests_t13 = Call 35(8, 597, 91)
 $result_tests_m14 = CmpEq $result_tests_t13 0
 $result_tests_m15 = MaskNot $result_tests_m14
 $result_tests_m16 = MaskNot $result_tests_m15
@@ -1321,7 +1475,7 @@ If $result_tests_m40
   Return 304
 End
 %sc3 = 1
-$result_tests_t41 = Call 35(9, 692, 298)
+$result_tests_t41 = Call 35(9, 715, 298)
 $result_tests_m42 = CmpEq $result_tests_t41 0
 $result_tests_m43 = MaskNot $result_tests_m42
 $result_tests_m44 = MaskNot $result_tests_m43
@@ -1368,7 +1522,7 @@ If $result_tests_m62
   Return 307
 End
 %sc4 = 1
-$result_tests_t63 = Call 35(11, 665, 27)
+$result_tests_t63 = Call 35(11, 688, 27)
 $result_tests_m64 = CmpEq $result_tests_t63 0
 $result_tests_m65 = MaskNot $result_tests_m64
 $result_tests_m66 = MaskNot $result_tests_m65
@@ -1426,12 +1580,12 @@ local %sc1 = 2
 local %sc2 = 3
 local %sc3 = 4
 
-$affected_tests_t1 = Call 36(990, 157)
+$affected_tests_t1 = Call 36(1013, 157)
 $affected_tests_m2 = CmpLt $affected_tests_t1 0
 If $affected_tests_m2
   Return 400
 End
-$affected_tests_t3 = Call 35(12, 1147, 66)
+$affected_tests_t3 = Call 35(12, 1170, 66)
 $affected_tests_m4 = CmpEq $affected_tests_t3 0
 $affected_tests_m5 = MaskNot $affected_tests_m4
 If $affected_tests_m5
@@ -1457,7 +1611,7 @@ $affected_tests_m14 = CmpEq %sc0 1
 If $affected_tests_m14
   Return 402
 End
-$affected_tests_t15 = Call 35(13, 1213, 44)
+$affected_tests_t15 = Call 35(13, 1236, 44)
 $affected_tests_m16 = CmpEq $affected_tests_t15 0
 $affected_tests_m17 = MaskNot $affected_tests_m16
 If $affected_tests_m17
@@ -1483,7 +1637,7 @@ $affected_tests_m26 = CmpEq %sc1 1
 If $affected_tests_m26
   Return 404
 End
-$affected_tests_t27 = Call 35(14, 1257, 37)
+$affected_tests_t27 = Call 35(14, 1280, 37)
 $affected_tests_m28 = CmpEq $affected_tests_t27 0
 $affected_tests_m29 = MaskNot $affected_tests_m28
 If $affected_tests_m29
@@ -1542,7 +1696,7 @@ local %sc3 = 4
 local %sc4 = 5
 local %sc5 = 6
 
-$error_tests_t1 = Call 35(15, 1294, 44)
+$error_tests_t1 = Call 35(15, 1317, 44)
 $error_tests_m2 = CmpEq $error_tests_t1 0
 $error_tests_m3 = MaskNot $error_tests_m2
 If $error_tests_m3
@@ -1614,7 +1768,7 @@ If $error_tests_m33
   Return 423
 End
 %sc3 = 1
-$error_tests_t34 = Call 35(16, 1363, 30)
+$error_tests_t34 = Call 35(16, 1386, 30)
 $error_tests_m35 = CmpEq $error_tests_t34 0
 $error_tests_m36 = MaskNot $error_tests_m35
 $error_tests_m37 = MaskNot $error_tests_m36
@@ -1649,7 +1803,7 @@ $error_tests_m51 = CmpEq %sc4 1
 If $error_tests_m51
   Return 425
 End
-$error_tests_t52 = Call 35(17, 1393, 21)
+$error_tests_t52 = Call 35(17, 1416, 21)
 $error_tests_m53 = CmpEq $error_tests_t52 0
 $error_tests_m54 = MaskNot $error_tests_m53
 If $error_tests_m54
@@ -1732,12 +1886,12 @@ local %sc9 = 10
 local %sc10 = 11
 
 %sc0 = 1
-$prepared_tests_t1 = Call 35(10, 1551, 14)
+$prepared_tests_t1 = Call 35(10, 1574, 14)
 $prepared_tests_m2 = CmpEq $prepared_tests_t1 0
 $prepared_tests_m3 = MaskNot $prepared_tests_m2
 $prepared_tests_m4 = MaskNot $prepared_tests_m3
 If $prepared_tests_m4
-  $prepared_tests_t5 = Call 35(18, 1432, 101)
+  $prepared_tests_t5 = Call 35(18, 1455, 101)
   $prepared_tests_m6 = CmpEq $prepared_tests_t5 0
   $prepared_tests_m7 = MaskNot $prepared_tests_m6
   $prepared_tests_m8 = MaskNot $prepared_tests_m7
@@ -1804,7 +1958,7 @@ $prepared_tests_m37 = CmpEq %sc2 1
 If $prepared_tests_m37
   Return 504
 End
-$prepared_tests_t38 = Call 36(1654, 14)
+$prepared_tests_t38 = Call 36(1677, 14)
 $prepared_tests_m39 = CmpLt $prepared_tests_t38 0
 If $prepared_tests_m39
   Return 505
@@ -1858,11 +2012,11 @@ If $prepared_tests_m65
   Return 507
 End
 %sc5 = 1
-$prepared_tests_t66 = Call 36(1565, 55)
+$prepared_tests_t66 = Call 36(1588, 55)
 $prepared_tests_m67 = CmpLt $prepared_tests_t66 0
 $prepared_tests_m68 = MaskNot $prepared_tests_m67
 If $prepared_tests_m68
-  $prepared_tests_t69 = Call 35(19, 1533, 18)
+  $prepared_tests_t69 = Call 35(19, 1556, 18)
   $prepared_tests_m70 = CmpEq $prepared_tests_t69 0
   $prepared_tests_m71 = MaskNot $prepared_tests_m70
   $prepared_tests_m72 = MaskNot $prepared_tests_m71
@@ -1898,7 +2052,7 @@ $prepared_tests_m86 = CmpEq %sc6 1
 If $prepared_tests_m86
   Return 509
 End
-$prepared_tests_t87 = Call 36(1620, 34)
+$prepared_tests_t87 = Call 36(1643, 34)
 $prepared_tests_m88 = CmpLt $prepared_tests_t87 0
 If $prepared_tests_m88
   Return 510
@@ -1946,7 +2100,7 @@ If $prepared_tests_m110
   Return 512
 End
 %sc9 = 1
-$prepared_tests_t111 = Call 35(19, 1551, 14)
+$prepared_tests_t111 = Call 35(19, 1574, 14)
 $prepared_tests_m112 = CmpEq $prepared_tests_t111 0
 $prepared_tests_m113 = MaskNot $prepared_tests_m112
 $prepared_tests_m114 = MaskNot $prepared_tests_m113
@@ -2038,7 +2192,7 @@ local %sc9 = 10
 local %sc10 = 11
 local %sc11 = 12
 
-$tx_tests_t1 = Call 35(20, 1338, 25)
+$tx_tests_t1 = Call 35(20, 1361, 25)
 $tx_tests_m2 = CmpEq $tx_tests_t1 0
 $tx_tests_m3 = MaskNot $tx_tests_m2
 If $tx_tests_m3
@@ -2208,7 +2362,7 @@ $tx_tests_m91 = CmpEq $tx_tests_t90 0
 $tx_tests_m92 = MaskNot $tx_tests_m91
 $tx_tests_m93 = MaskNot $tx_tests_m92
 If $tx_tests_m93
-  $tx_tests_t94 = Call 36(1738, 32)
+  $tx_tests_t94 = Call 36(1761, 32)
   $tx_tests_m95 = CmpLt $tx_tests_t94 0
   $tx_tests_m96 = MaskNot $tx_tests_m95
   If $tx_tests_m96
@@ -2268,7 +2422,7 @@ If $tx_tests_m123
   Return 610
 End
 %sc9 = 1
-$tx_tests_t124 = Call 36(1693, 45)
+$tx_tests_t124 = Call 36(1716, 45)
 $tx_tests_m125 = CmpLt $tx_tests_t124 0
 $tx_tests_m126 = MaskNot $tx_tests_m125
 $tx_tests_m127 = MaskNot $tx_tests_m126
@@ -2358,7 +2512,7 @@ If $timeout_tests_m9
   Return 700
 End
 %sc1 = 1
-$timeout_tests_t10 = Call 35(21, 1414, 18)
+$timeout_tests_t10 = Call 35(21, 1437, 18)
 $timeout_tests_m11 = CmpEq $timeout_tests_t10 0
 $timeout_tests_m12 = MaskNot $timeout_tests_m11
 $timeout_tests_m13 = MaskNot $timeout_tests_m12
@@ -2399,7 +2553,7 @@ $timeout_tests_m30 = MaskNot $timeout_tests_m29
 If $timeout_tests_m30
   Return 703
 End
-$timeout_tests_t31 = Call 36(1668, 25)
+$timeout_tests_t31 = Call 36(1691, 25)
 $timeout_tests_m32 = CmpLt $timeout_tests_t31 0
 If $timeout_tests_m32
   Return 704
@@ -2498,7 +2652,7 @@ local %sc1 = 1
 local %sc2 = 2
 
 %sc0 = 1
-$simple_tests_t1 = Call 36(1770, 90)
+$simple_tests_t1 = Call 36(1793, 90)
 $simple_tests_m2 = CmpLt $simple_tests_t1 0
 $simple_tests_m3 = MaskNot $simple_tests_m2
 If $simple_tests_m3
@@ -2514,7 +2668,7 @@ $simple_tests_m8 = CmpEq %sc0 1
 If $simple_tests_m8
   Return 800
 End
-$simple_tests_t9 = Call 36(1860, 18)
+$simple_tests_t9 = Call 36(1883, 18)
 $simple_tests_m10 = CmpLt $simple_tests_t9 0
 If $simple_tests_m10
   Return 801
@@ -2526,7 +2680,7 @@ If $simple_tests_m13
   Return 802
 End
 %sc1 = 1
-$simple_tests_t14 = Call 36(1878, 19)
+$simple_tests_t14 = Call 36(1901, 19)
 $simple_tests_m15 = CmpLt $simple_tests_t14 0
 $simple_tests_m16 = MaskNot $simple_tests_m15
 $simple_tests_m17 = MaskNot $simple_tests_m16

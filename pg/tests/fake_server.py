@@ -211,12 +211,19 @@ class Handler(socketserver.BaseRequestHandler):
             salt64 = b"!!!!"
         if mode == b"longsalt":
             salt64 = base64.b64encode(b"s" * 300)
-        iterations = {b"iter": b"99999999", b"zeroiter": b"0"}.get(mode, b"4096")
+        iterations = {
+            b"iter": b"99999999",
+            b"zeroiter": b"0",
+            b"heavy": b"1000000",
+            b"slowheavy": b"1000000",
+        }.get(mode, b"4096")
+        if mode == b"slowheavy":
+            time.sleep(0.35)
         server_first = b"r=" + nonce + b",s=" + salt64 + b",i=" + iterations
         self.send(auth(11, server_first))
         final = self.message()[1]
         without_proof, proof = final.rsplit(b",p=", 1)
-        salted = hashlib.pbkdf2_hmac("sha256", PASSWORD, salt, 4096)
+        salted = hashlib.pbkdf2_hmac("sha256", PASSWORD, salt, int(iterations))
         mac = lambda key, data: hmac.new(key, data, hashlib.sha256).digest()
         client_key = mac(salted, b"Client Key")
         auth_message = bare + b"," + server_first + b"," + without_proof

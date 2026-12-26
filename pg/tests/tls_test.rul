@@ -299,6 +299,28 @@ If $nml
 End
 _ = Call pg::set_addr(2130706433, 16432)
 
+# --- Test 0: Default verify=1 without set_host fails closed (-4, cause 15) ---
+%off = Call pg_tls::set_ca_file(K_CA.len)
+_ = Call 26(%off, K_CA.off, K_CA.len)
+%rc = Call pg::connect()
+$t0c = CmpEq %rc -4
+$nt0c = MaskNot $t0c
+If $nt0c
+  Return -7
+End
+$t0cs = Call pg::cause()
+$t0ok = CmpEq $t0cs 15
+$nt0ok = MaskNot $t0ok
+If $nt0ok
+  Return -8
+End
+$t0st = Call pg::state()
+$t0z = CmpEq $t0st 0
+$nt0z = MaskNot $t0z
+If $nt0z
+  Return -9
+End
+
 # --- Test 1: Verified TLS (SSLRequest) + CA + hostname "localhost" ---
 %off = Call pg_tls::set_ca_file(K_CA.len)
 _ = Call 26(%off, K_CA.off, K_CA.len)
@@ -482,7 +504,35 @@ If $nt5b
 End
 _ = Call pg::close()
 
+# --- Test 5b: Clearing host with verify=1 fails closed; verify=0 allows no host ---
+%off = Call pg_tls::set_ca_file(K_CA.len)
+_ = Call 26(%off, K_CA.off, K_CA.len)
+_ = Call pg_tls::set_host(0)
+_ = Call pg_tls::set_verify(1)
+%rc = Call pg::connect()
+$t7c = CmpEq %rc -4
+$nt7c = MaskNot $t7c
+If $nt7c
+  Return -52
+End
+$t7cs = Call pg::cause()
+$t7ok = CmpEq $t7cs 15
+$nt7ok = MaskNot $t7ok
+If $nt7ok
+  Return -53
+End
+_ = Call pg_tls::set_verify(0)
+%rc = Call pg::connect()
+$t8c = CmpEq %rc 0
+$nt8c = MaskNot $t8c
+If $nt8c
+  Return -54
+End
+_ = Call pg::close()
+
 # --- Test 6: Server replying 'N' to SSLRequest fails closed with cause 14 ---
+%off = Call pg_tls::set_host(K_HOST.len)
+_ = Call 26(%off, K_HOST.off, K_HOST.len)
 _ = Call pg_tls::set_verify(1)
 _ = Call pg::set_addr(2130706433, 16435)
 %rc = Call pg::connect()

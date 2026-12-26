@@ -735,6 +735,16 @@ Block
         If $drv_err
           Return -1
         End
+        $drv_busy = CmpEq %r 3
+        If $drv_busy
+          $drv_bnow = SysClockGettime 1
+          $drv_bexp = CmpGt $drv_bnow %deadline
+          If $drv_bexp
+            _ = Call 31(3)
+            Return -1
+          End
+          Br 1
+        End
         $drv_send = CmpEq %r 2
         If $drv_send
           %count = RegionLoad i64x1 2 32
@@ -837,6 +847,18 @@ local %host_len = 15
 local %sess = 16
 local %hs = 17
 local %dr = 18
+
+# Fail closed when certificate verification is enabled and no hostname is set.
+$ot_nv0 = RegionLoad i64x1 2 51
+$ot_ver0 = CmpEq $ot_nv0 0
+If $ot_ver0
+  $ot_hl0 = RegionLoad i64x1 2 55
+  $ot_nohost = CmpEq $ot_hl0 0
+  If $ot_nohost
+    _ = Call 31(15)
+    Return -1
+  End
+End
 
 %port = RegionLoad i64x1 2 19
 %ip = RegionLoad i64x1 2 18
