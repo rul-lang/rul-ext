@@ -1,0 +1,1677 @@
+# Rul Extension Package (`rul-lang/rul-ext`): RESP2 client (`redis`)
+# Capability: cap NET|CLOCK|DIVERGE (0xC8). No FFI, no stdlib modules, no DNS.
+#
+# Regions (both Plain, lo=0, so TaskSpawn workers can own a copy):
+#   redis.buf (u8)   request, reply and configuration memory; callers copy
+#                    argument bytes in and reply bytes out of this region
+#   redis.ev  (i64)  2 words that receive the epoll event. The verifier only
+#                    accepts an i64 region there, so it cannot live in redis.buf.
+#
+# redis.buf layout:
+#   [0..512)      state words (LE64, offsets M_* below)
+#   [512..1536)   AUTH user name followed by password
+#   [1536..1552)  sockaddr_in
+#   [1552..1632)  decimal formatting scratch
+#   [4096..)      request buffer (tx_cap), reply buffer (rx_cap),
+#                 then one N_SIZE record per reply value (max_values)
+#
+# Every public function returns a negative ERR_* code instead of trapping.
+cap NET|CLOCK|DIVERGE
+default fg=1 pol=simd
+
+const ERR_ARG = -1
+const ERR_STATE = -2
+const ERR_TOO_BIG = -3
+const ERR_CONNECT = -4
+const ERR_NOT_SENT = -5
+const ERR_UNKNOWN = -6
+const ERR_AUTH = -7
+const ERR_SELECT = -8
+
+const CAUSE_NONE = 0
+const CAUSE_NOT_CONNECTED = 1
+const CAUSE_BATCH = 2
+const CAUSE_TIMEOUT = 3
+const CAUSE_CLOSED = 4
+const CAUSE_PROTOCOL = 5
+const CAUSE_REPLY_TOO_BIG = 6
+const CAUSE_SOCKET = 7
+const CAUSE_SERVER = 8
+
+const MAX_REGION = 268435456
+const DEF_TX = 1048576
+const DEF_RX = 1048576
+const DEF_VALUES = 16384
+const MIN_TX = 2048
+const MIN_RX = 64
+const MAX_VALUES_LIMIT = 1048576
+const DEF_CONNECT_MS = 1000
+const DEF_REPLY_MS = 2000
+const MAX_MS = 3600000
+const MAX_DB = 65535
+
+const M_FD = 0
+const M_EPFD = 8
+const M_IPV4 = 16
+const M_PORT = 24
+const M_DB = 32
+const M_CONNECT_MS = 40
+const M_REPLY_MS = 48
+const M_USER_LEN = 56
+const M_PASS_LEN = 64
+const M_TX_CAP = 72
+const M_RX_CAP = 80
+const M_MAX_VALUES = 88
+const M_RX_BASE = 96
+const M_NODE_BASE = 104
+const M_TX_LEN = 112
+const M_CMDS = 120
+const M_ARGS_LEFT = 128
+const M_BROKEN = 136
+const M_CAUSE = 144
+const M_REPLIES = 152
+const M_NODES = 160
+const M_RX_LEN = 168
+const M_POS = 176
+const M_SCAN = 184
+const M_OPEN = 192
+const M_NUM_BAD = 200
+const M_SENT = 208
+
+const B_AUTH = 512
+const B_AUTH_CAP = 1024
+const B_SOCKADDR = 1536
+const B_DIGITS = 1552
+const B_TX = 4096
+
+# One record per parsed value.
+const N_TYPE = 0
+const N_VALUE = 8
+const N_LEN = 16
+const N_NEXT = 24
+const N_PARENT = 32
+const N_LEFT = 40
+const N_TOP = 48
+const N_SIZE = 56
+
+# Room kept free for one "*<n>\r\n" or "$<len>\r\n...\r\n" frame header.
+const FRAME_SLACK = 32
+const I64_MIN = -9223372036854775807 - 1
+const I64_MIN_TENTH = -922337203685477580
+
+export region redis.buf 0
+export region redis.ev 1
+
+export func redis::init 15
+export func redis::config 16
+export func redis::set_addr 17
+export func redis::set_auth 18
+export func redis::connect 19
+export func redis::close 20
+export func redis::state 21
+export func redis::cause 22
+export func redis::reset 23
+export func redis::begin 24
+export func redis::arg 25
+export func redis::arg_int 26
+export func redis::exec 27
+export func redis::received 28
+export func redis::reply 29
+export func redis::kind 30
+export func redis::int 31
+export func redis::str_off 32
+export func redis::len 33
+export func redis::item 34
+
+proof 1 rule=region_decl target=0 lo=0 hi=MAX_REGION witness=u8:plain
+proof 2 rule=region_decl target=1 lo=0 hi=2 witness=i64:plain
+
+proof 3 rule=func_sig target=0 lo=1 hi=i64 witness=i64
+proof 4 rule=func_sig target=1 lo=2 hi=i64,i64 witness=i64
+proof 5 rule=func_sig target=2 lo=2 hi=i64,i64 witness=i64
+proof 6 rule=func_sig target=3 lo=1 hi=i64 witness=i64
+proof 7 rule=func_sig target=4 lo=0 hi=0 witness=i64
+proof 8 rule=func_sig target=5 lo=0 hi=0 witness=i64
+proof 9 rule=func_sig target=6 lo=2 hi=i64,i64 witness=i64
+proof 10 rule=func_sig target=7 lo=2 hi=i64,i64 witness=i64
+proof 11 rule=func_sig target=8 lo=0 hi=0 witness=i64
+proof 12 rule=func_sig target=9 lo=2 hi=i64,i64 witness=i64
+proof 13 rule=func_sig target=10 lo=1 hi=i64 witness=i64
+proof 14 rule=func_sig target=11 lo=0 hi=0 witness=i64
+proof 15 rule=func_sig target=12 lo=1 hi=i64 witness=i64
+proof 16 rule=func_sig target=13 lo=1 hi=i64 witness=i64
+proof 17 rule=func_sig target=14 lo=0 hi=0 witness=i64
+proof 18 rule=func_sig target=redis::init lo=3 hi=i64,i64,i64 witness=i64
+proof 19 rule=func_sig target=redis::config lo=3 hi=i64,i64,i64 witness=i64
+proof 20 rule=func_sig target=redis::set_addr lo=2 hi=i64,i64 witness=i64
+proof 21 rule=func_sig target=redis::set_auth lo=2 hi=i64,i64 witness=i64
+proof 22 rule=func_sig target=redis::connect lo=0 hi=0 witness=i64
+proof 23 rule=func_sig target=redis::close lo=0 hi=0 witness=i64
+proof 24 rule=func_sig target=redis::state lo=0 hi=0 witness=i64
+proof 25 rule=func_sig target=redis::cause lo=0 hi=0 witness=i64
+proof 26 rule=func_sig target=redis::reset lo=0 hi=0 witness=i64
+proof 27 rule=func_sig target=redis::begin lo=1 hi=i64 witness=i64
+proof 28 rule=func_sig target=redis::arg lo=1 hi=i64 witness=i64
+proof 29 rule=func_sig target=redis::arg_int lo=1 hi=i64 witness=i64
+proof 30 rule=func_sig target=redis::exec lo=0 hi=0 witness=i64
+proof 31 rule=func_sig target=redis::received lo=0 hi=0 witness=i64
+proof 32 rule=func_sig target=redis::reply lo=1 hi=i64 witness=i64
+proof 33 rule=func_sig target=redis::kind lo=1 hi=i64 witness=i64
+proof 34 rule=func_sig target=redis::int lo=1 hi=i64 witness=i64
+proof 35 rule=func_sig target=redis::str_off lo=1 hi=i64 witness=i64
+proof 36 rule=func_sig target=redis::len lo=1 hi=i64 witness=i64
+proof 37 rule=func_sig target=redis::item lo=2 hi=i64,i64 witness=i64
+
+func_region_effect func=redis::init slots=0,1 pre=owned post=owned
+func_region_effect func=redis::config slots=0 pre=owned post=owned
+func_region_effect func=redis::set_addr slots=0 pre=owned post=owned
+func_region_effect func=redis::set_auth slots=0 pre=owned post=owned
+func_region_effect func=redis::connect slots=0,1 pre=owned post=owned
+func_region_effect func=redis::close slots=0 pre=owned post=owned
+func_region_effect func=redis::state slots=0 pre=owned post=owned
+func_region_effect func=redis::cause slots=0 pre=owned post=owned
+func_region_effect func=redis::reset slots=0 pre=owned post=owned
+func_region_effect func=redis::begin slots=0 pre=owned post=owned
+func_region_effect func=redis::arg slots=0 pre=owned post=owned
+func_region_effect func=redis::arg_int slots=0 pre=owned post=owned
+func_region_effect func=redis::exec slots=0,1 pre=owned post=owned
+func_region_effect func=redis::received slots=0 pre=owned post=owned
+func_region_effect func=redis::reply slots=0 pre=owned post=owned
+func_region_effect func=redis::kind slots=0 pre=owned post=owned
+func_region_effect func=redis::int slots=0 pre=owned post=owned
+func_region_effect func=redis::str_off slots=0 pre=owned post=owned
+func_region_effect func=redis::len slots=0 pre=owned post=owned
+func_region_effect func=redis::item slots=0 pre=owned post=owned
+func_region_effect func=0 slots=0 pre=owned post=owned
+func_region_effect func=1 slots=0 pre=owned post=owned
+func_region_effect func=2 slots=0 pre=owned post=owned
+func_region_effect func=3 slots=0 pre=owned post=owned
+func_region_effect func=4 slots=0 pre=owned post=owned
+func_region_effect func=5 slots=0 pre=owned post=owned
+func_region_effect func=6 slots=0,1 pre=owned post=owned
+func_region_effect func=7 slots=0 pre=owned post=owned
+func_region_effect func=8 slots=0 pre=owned post=owned
+func_region_effect func=9 slots=0,1 pre=owned post=owned
+func_region_effect func=10 slots=0 pre=owned post=owned
+func_region_effect func=11 slots=0 pre=owned post=owned
+func_region_effect func=12 slots=0,1 pre=owned post=owned
+func_region_effect func=13 slots=0 pre=owned post=owned
+func_region_effect func=14 slots=0 pre=owned post=owned
+
+data seg 0 {
+  K_AUTH = "AUTH"
+  K_SELECT = "SELECT"
+}
+
+# ---- state access ------------------------------------------------------
+
+# 0: load(off) -> little-endian i64 at redis.buf[off..off+8)
+Func 0
+local %off = 0
+local %acc = 1
+local %i = 2
+%acc = 0
+%i = 0
+Block
+Loop
+$d = CmpGt %i 7
+BrIf $d 1
+$p = Add %off %i
+$b = RegionLoad u8x1 0 $p
+$w = Cast $b
+$sh = Mul %i 8
+$v = Shl $w $sh
+%acc = BitOr %acc $v
+%i = Add %i 1
+Br 0
+End
+End
+End %acc
+
+# 1: store(off, value)
+Func 1
+local %off = 0
+local %val = 1
+local %i = 2
+%i = 0
+Block
+Loop
+$d = CmpGt %i 7
+BrIf $d 1
+$sh = Mul %i 8
+$v = ShrU %val $sh
+$low = BitAnd $v 255
+$b = Cast u8x1 $low
+$p = Add %off %i
+_ = RegionStore u8x1 0 $p $b
+%i = Add %i 1
+Br 0
+End
+End
+End 0
+
+# 2: put_dec(pos, value) -> position after the signed decimal text
+Func 2
+local %pos = 0
+local %val = 1
+local %rest = 2
+local %n = 3
+local %dig = 4
+$neg = CmpLt %val 0
+If $neg
+  $minus = Cast u8x1 45
+  _ = RegionStore u8x1 0 %pos $minus
+  %pos = Add %pos 1
+End
+# digits are produced least significant first into the scratch area
+%rest = %val
+%n = 0
+Block
+Loop
+$r = Rem %rest 10
+%dig = $r
+$rn = CmpLt %dig 0
+If $rn
+  %dig = Sub 0 %dig
+End
+$ch = Add %dig 48
+$b = Cast u8x1 $ch
+$sp = Add B_DIGITS %n
+_ = RegionStore u8x1 0 $sp $b
+%n = Add %n 1
+%rest = Div %rest 10
+$done = CmpEq %rest 0
+BrIf $done 1
+Br 0
+End
+End
+Block
+Loop
+$d = CmpLt %n 1
+BrIf $d 1
+%n = Sub %n 1
+$sp2 = Add B_DIGITS %n
+$c = RegionLoad u8x1 0 $sp2
+_ = RegionStore u8x1 0 %pos $c
+%pos = Add %pos 1
+Br 0
+End
+End
+End %pos
+
+# 3: put_crlf(pos) -> pos + 2
+Func 3
+local %pos = 0
+$cr = Cast u8x1 13
+$lf = Cast u8x1 10
+_ = RegionStore u8x1 0 %pos $cr
+$p1 = Add %pos 1
+_ = RegionStore u8x1 0 $p1 $lf
+$p2 = Add %pos 2
+End $p2
+
+# 4: reset_batch()
+Func 4
+_ = Call 1(M_TX_LEN, 0)
+_ = Call 1(M_CMDS, 0)
+_ = Call 1(M_ARGS_LEFT, 0)
+_ = Call 1(M_BROKEN, 0)
+End 0
+
+# 5: reset_replies()
+Func 5
+_ = Call 1(M_REPLIES, 0)
+_ = Call 1(M_NODES, 0)
+_ = Call 1(M_RX_LEN, 0)
+$base = Call 0(M_RX_BASE)
+_ = Call 1(M_POS, $base)
+_ = Call 1(M_SCAN, $base)
+_ = Call 1(M_OPEN, -1)
+End 0
+
+# ---- socket helpers ----------------------------------------------------
+
+# 6: wait(events, deadline_ns) -> 1 ready, 0 deadline passed, -1 epoll error
+Func 6
+local %events = 0
+local %deadline = 1
+local %ms = 2
+local %epfd = 3
+local %fd = 4
+%epfd = Call 0(M_EPFD)
+%fd = Call 0(M_FD)
+$ev = Add %events 0
+$tok = Add %fd 0
+$ep0 = Add %epfd 0
+$mod = ConstI64 3
+_ = CallArg $ev $tok
+$ctl = SysEpollCtl $ep0 $mod $tok
+$cbad = CmpLt $ctl 0
+If $cbad
+  Return -1
+End
+Block
+Loop
+$now = SysClockGettime 1
+$left = Sub %deadline $now
+$gone = CmpLt $left 1
+If $gone
+  Return 0
+End
+$up = Add $left 999999
+%ms = Div $up 1000000
+$max = ConstI64 1
+$tmo = Add %ms 0
+$ep1 = Add %epfd 0
+$out = ConstI64 0
+_ = CallArg $max $tmo
+$n = SysEpollWait $ep1 1 $out
+$got = CmpGt $n 0
+If $got
+  Return 1
+End
+$intr = CmpEq $n -4
+BrIf $intr 0
+$err = CmpLt $n 0
+If $err
+  Return -1
+End
+Br 0
+End
+End
+End -1
+
+# ---- reply parser ------------------------------------------------------
+
+# 7: parse_num(from, to) -> signed i64; sets M_NUM_BAD on anything that is
+#     not "-"? DIGIT+ within the i64 range.
+Func 7
+local %p = 0
+local %to = 1
+local %neg = 2
+local %acc = 3
+local %d = 4
+_ = Call 1(M_NUM_BAD, 1)
+%neg = 0
+%acc = 0
+$empty = CmpLt %p %to
+$none = MaskNot $empty
+If $none
+  Return 0
+End
+$first = RegionLoad u8x1 0 %p
+$fw = Cast $first
+$minus = CmpEq $fw 45
+If $minus
+  %neg = 1
+  %p = Add %p 1
+End
+$has = CmpLt %p %to
+$nodig = MaskNot $has
+If $nodig
+  Return 0
+End
+Block
+Loop
+$lt = CmpLt %p %to
+$stop = MaskNot $lt
+BrIf $stop 1
+$b = RegionLoad u8x1 0 %p
+$w = Cast $b
+%d = Sub $w 48
+$lo = CmpLt %d 0
+$hi = CmpGt %d 9
+$nd = MaskOr $lo $hi
+If $nd
+  Return 0
+End
+# accumulate as a negative number so that i64::MIN is representable
+$o1 = CmpLt %acc I64_MIN_TENTH
+If $o1
+  Return 0
+End
+$m = Mul %acc 10
+$floor = Add I64_MIN %d
+$o2 = CmpLt $m $floor
+If $o2
+  Return 0
+End
+%acc = Sub $m %d
+%p = Add %p 1
+Br 0
+End
+End
+$positive = CmpEq %neg 0
+If $positive
+  $toobig = CmpEq %acc I64_MIN
+  If $toobig
+    Return 0
+  End
+  %acc = Sub 0 %acc
+End
+_ = Call 1(M_NUM_BAD, 0)
+End %acc
+
+# 8: parse_step() -> 1 consumed one value, 0 need more bytes,
+#     -CAUSE_PROTOCOL, -CAUSE_REPLY_TOO_BIG
+Func 8
+local %pos = 0
+local %end = 1
+local %s = 2
+local %type = 3
+local %num = 4
+local %body = 5
+local %after = 6
+local %value = 7
+local %len = 8
+local %idx = 9
+local %rec = 10
+local %nodes = 11
+local %maxv = 12
+local %rxend = 13
+local %kids = 14
+local %parent = 15
+local %prec = 16
+local %left = 17
+local %top = 18
+%pos = Call 0(M_POS)
+$rxb = Call 0(M_RX_BASE)
+$rxl = Call 0(M_RX_LEN)
+%end = Add $rxb $rxl
+$rxc = Call 0(M_RX_CAP)
+%rxend = Add $rxb $rxc
+$has = CmpLt %pos %end
+$nothing = MaskNot $has
+If $nothing
+  Return 0
+End
+$tb = RegionLoad u8x1 0 %pos
+%type = Cast $tb
+$t1 = CmpEq %type 43
+$t2 = CmpEq %type 45
+$t3 = CmpEq %type 58
+$t4 = CmpEq %type 36
+$t5 = CmpEq %type 42
+$ta = MaskOr $t1 $t2
+$tc = MaskOr $t3 $t4
+$td = MaskOr $ta $tc
+$known = MaskOr $td $t5
+$unknown = MaskNot $known
+If $unknown
+  Return -CAUSE_PROTOCOL
+End
+
+# find CR, resuming where the previous call stopped
+%s = Call 0(M_SCAN)
+$behind = CmpGt %s %pos
+$fresh = MaskNot $behind
+If $fresh
+  %s = Add %pos 1
+End
+Block
+Loop
+$lt = CmpLt %s %end
+$stop = MaskNot $lt
+BrIf $stop 1
+$b = RegionLoad u8x1 0 %s
+$w = Cast $b
+$cr = CmpEq $w 13
+BrIf $cr 1
+$lf = CmpEq $w 10
+If $lf
+  Return -CAUSE_PROTOCOL
+End
+%s = Add %s 1
+Br 0
+End
+End
+$s1 = Add %s 1
+$whole = CmpLt $s1 %end
+$partial = MaskNot $whole
+If $partial
+  _ = Call 1(M_SCAN, %s)
+  Return 0
+End
+$nb = RegionLoad u8x1 0 $s1
+$nw = Cast $nb
+$islf = CmpEq $nw 10
+$notlf = MaskNot $islf
+If $notlf
+  Return -CAUSE_PROTOCOL
+End
+_ = Call 1(M_SCAN, %s)
+
+%after = Add %s 2
+$lstart = Add %pos 1
+%value = $lstart
+%len = Sub %s $lstart
+%kids = 0
+%nodes = Call 0(M_NODES)
+%maxv = Call 0(M_MAX_VALUES)
+
+$isint = CmpEq %type 58
+If $isint
+  %value = Call 7($lstart, %s)
+  %len = 0
+  $bad1 = Call 0(M_NUM_BAD)
+  $e1 = CmpGt $bad1 0
+  If $e1
+    Return -CAUSE_PROTOCOL
+  End
+End
+
+$isbulk = CmpEq %type 36
+If $isbulk
+  %num = Call 7($lstart, %s)
+  $bad2 = Call 0(M_NUM_BAD)
+  $e2 = CmpGt $bad2 0
+  $low = CmpLt %num -1
+  $e3 = MaskOr $e2 $low
+  If $e3
+    Return -CAUSE_PROTOCOL
+  End
+  $null = CmpEq %num -1
+  If $null
+    %value = 0
+    %len = -1
+  Else
+    %body = %after
+    $room = Sub %rxend %body
+    $need = Sub $room 2
+    $over = CmpGt %num $need
+    If $over
+      Return -CAUSE_REPLY_TOO_BIG
+    End
+    $be = Add %body %num
+    %after = Add $be 2
+    $short = CmpGt %after %end
+    If $short
+      Return 0
+    End
+    $c1 = RegionLoad u8x1 0 $be
+    $w1 = Cast $c1
+    $be1 = Add $be 1
+    $c2 = RegionLoad u8x1 0 $be1
+    $w2 = Cast $c2
+    $m1 = CmpEq $w1 13
+    $m2 = CmpEq $w2 10
+    $term = MaskAnd $m1 $m2
+    $noterm = MaskNot $term
+    If $noterm
+      Return -CAUSE_PROTOCOL
+    End
+    %value = %body
+    %len = %num
+  End
+End
+
+$isarr = CmpEq %type 42
+If $isarr
+  %num = Call 7($lstart, %s)
+  $bad3 = Call 0(M_NUM_BAD)
+  $e4 = CmpGt $bad3 0
+  $low2 = CmpLt %num -1
+  $e5 = MaskOr $e4 $low2
+  If $e5
+    Return -CAUSE_PROTOCOL
+  End
+  %value = 0
+  %len = %num
+  $positive = CmpGt %num 0
+  If $positive
+    %kids = %num
+    $used = Add %nodes 1
+    $free = Sub %maxv $used
+    $many = CmpGt %num $free
+    If $many
+      Return -CAUSE_REPLY_TOO_BIG
+    End
+  End
+End
+
+$space = CmpLt %nodes %maxv
+$full = MaskNot $space
+If $full
+  Return -CAUSE_REPLY_TOO_BIG
+End
+%idx = %nodes
+$base = Call 0(M_NODE_BASE)
+$io = Mul %idx N_SIZE
+%rec = Add $base $io
+%parent = Call 0(M_OPEN)
+$a0 = Add %rec N_TYPE
+_ = Call 1($a0, %type)
+$a1 = Add %rec N_VALUE
+_ = Call 1($a1, %value)
+$a2 = Add %rec N_LEN
+_ = Call 1($a2, %len)
+$a3 = Add %rec N_NEXT
+$nx = Add %idx 1
+_ = Call 1($a3, $nx)
+$a4 = Add %rec N_PARENT
+_ = Call 1($a4, %parent)
+$a5 = Add %rec N_LEFT
+_ = Call 1($a5, %kids)
+%nodes = Add %nodes 1
+_ = Call 1(M_NODES, %nodes)
+_ = Call 1(M_POS, %after)
+_ = Call 1(M_SCAN, %after)
+
+$opens = CmpGt %kids 0
+If $opens
+  _ = Call 1(M_OPEN, %idx)
+  Return 1
+End
+
+# the value is complete: close every array it was the last element of
+Block
+Loop
+$root = CmpLt %parent 0
+If $root
+  %top = Call 0(M_REPLIES)
+  $tb0 = Call 0(M_NODE_BASE)
+  $to = Mul %top N_SIZE
+  $tr = Add $tb0 $to
+  $ta0 = Add $tr N_TOP
+  _ = Call 1($ta0, %idx)
+  $tn = Add %top 1
+  _ = Call 1(M_REPLIES, $tn)
+  Br 2
+End
+$pb = Call 0(M_NODE_BASE)
+$po = Mul %parent N_SIZE
+%prec = Add $pb $po
+$la = Add %prec N_LEFT
+%left = Call 0($la)
+%left = Sub %left 1
+_ = Call 1($la, %left)
+$more = CmpGt %left 0
+BrIf $more 1
+$na = Add %prec N_NEXT
+_ = Call 1($na, %nodes)
+%idx = %parent
+$pa = Add %prec N_PARENT
+%parent = Call 0($pa)
+_ = Call 1(M_OPEN, %parent)
+Br 0
+End
+End
+End 1
+
+# 9: roundtrip(commands, timeout_ms) -> 0 or -CAUSE_*.
+#     Sends redis.buf[B_TX..B_TX+M_TX_LEN) and reads exactly `commands`
+#     replies before one shared deadline. M_SENT tells whether any byte left.
+Func 9
+local %cmds = 0
+local %tms = 1
+local %deadline = 2
+local %fd = 3
+local %total = 4
+local %sent = 5
+local %n = 6
+local %rc = 7
+local %rxlen = 8
+_ = Call 5()
+_ = Call 1(M_SENT, 0)
+%fd = Call 0(M_FD)
+$closed = CmpLt %fd 0
+If $closed
+  Return -CAUSE_NOT_CONNECTED
+End
+
+# Anything readable before we send means the server hung up (idle timeout,
+# restart) or sent bytes nobody asked for. Nothing has been sent yet.
+$zero = ConstI64 0
+$fdv = Add %fd 0
+$epv = Call 0(M_EPFD)
+$in = ConstI64 1
+$mod = ConstI64 3
+_ = CallArg $in $fdv
+_ = SysEpollCtl $epv $mod $fdv
+$max = ConstI64 1
+_ = CallArg $max $zero
+$ready = SysEpollWait $epv 1 $zero
+$stale = CmpGt $ready 0
+If $stale
+  Return -CAUSE_CLOSED
+End
+
+$now = SysClockGettime 1
+$dur = Mul %tms 1000000
+%deadline = Add $now $dur
+%total = Call 0(M_TX_LEN)
+%sent = 0
+Block
+Loop
+$lt = CmpLt %sent %total
+$done = MaskNot $lt
+BrIf $done 1
+$from = Add B_TX %sent
+$rem = Sub %total %sent
+%n = SysWrite %fd 0 $from $rem
+$ok = CmpGt %n 0
+If $ok
+  _ = Call 1(M_SENT, 1)
+  %sent = Add %sent %n
+  Br 1
+End
+$again = CmpEq %n -11
+$intr = CmpEq %n -4
+$retry = MaskOr $again $intr
+$fatal = MaskNot $retry
+If $fatal
+  Return -CAUSE_CLOSED
+End
+%rc = Call 6(4, %deadline)
+$exp = CmpEq %rc 0
+If $exp
+  Return -CAUSE_TIMEOUT
+End
+$perr = CmpLt %rc 0
+If $perr
+  Return -CAUSE_SOCKET
+End
+Br 0
+End
+End
+
+Block
+Loop
+# parse everything already buffered
+Block
+Loop
+$have = Call 0(M_REPLIES)
+$all = CmpEq $have %cmds
+BrIf $all 1
+%rc = Call 8()
+$bad = CmpLt %rc 0
+If $bad
+  Return %rc
+End
+$wait = CmpEq %rc 0
+BrIf $wait 1
+Br 0
+End
+End
+$got = Call 0(M_REPLIES)
+$finished = CmpEq $got %cmds
+BrIf $finished 1
+%rxlen = Call 0(M_RX_LEN)
+$cap = Call 0(M_RX_CAP)
+$avail = Sub $cap %rxlen
+$nospace = CmpLt $avail 1
+If $nospace
+  Return -CAUSE_REPLY_TOO_BIG
+End
+%rc = Call 6(1, %deadline)
+$exp2 = CmpEq %rc 0
+If $exp2
+  Return -CAUSE_TIMEOUT
+End
+$perr2 = CmpLt %rc 0
+If $perr2
+  Return -CAUSE_SOCKET
+End
+$rb = Call 0(M_RX_BASE)
+$at = Add $rb %rxlen
+%n = SysRead %fd 0 $at $avail
+$again2 = CmpEq %n -11
+$intr2 = CmpEq %n -4
+$retry2 = MaskOr $again2 $intr2
+BrIf $retry2 0
+$eof = CmpLt %n 1
+If $eof
+  Return -CAUSE_CLOSED
+End
+$nl = Add %rxlen %n
+_ = Call 1(M_RX_LEN, $nl)
+Br 0
+End
+End
+
+# bytes after the last expected reply would be read as the next answer
+$end = Call 0(M_RX_LEN)
+$base = Call 0(M_RX_BASE)
+$limit = Add $base $end
+$stop = Call 0(M_POS)
+$extra = CmpLt $stop $limit
+If $extra
+  Return -CAUSE_PROTOCOL
+End
+End 0
+
+# 10: copy_const(packed) copies data seg bytes to the next argument slot.
+#     packed = const_offset * 256 + length
+Func 10
+local %packed = 0
+local %off = 1
+local %len = 2
+local %at = 3
+local %i = 4
+%off = ShrU %packed 8
+%len = BitAnd %packed 255
+%at = Call redis::arg(%len)
+%i = 0
+Block
+Loop
+$lt = CmpLt %i %len
+$d = MaskNot $lt
+BrIf $d 1
+$s = Add %off %i
+$b = ConstDataLoad u8x1 0 $s
+$t = Add %at %i
+_ = RegionStore u8x1 0 $t $b
+%i = Add %i 1
+Br 0
+End
+End
+End 0
+
+# 11: wipe the request buffer (it held the password during AUTH)
+Func 11
+local %i = 0
+local %len = 1
+%len = Call 0(M_TX_LEN)
+%i = 0
+Block
+Loop
+$lt = CmpLt %i %len
+$d = MaskNot $lt
+BrIf $d 1
+$p = Add B_TX %i
+$z = Cast u8x1 0
+_ = RegionStore u8x1 0 $p $z
+%i = Add %i 1
+Br 0
+End
+End
+_ = Call 4()
+End 0
+
+# 12: handshake_step(failure_code) -> 0 when the queued command got "+OK",
+#     otherwise closes the connection and returns failure_code
+Func 12
+local %code = 0
+local %rc = 1
+local %type = 2
+$tms = Call 0(M_REPLY_MS)
+%rc = Call 9(1, $tms)
+_ = Call 11()
+$failed = CmpLt %rc 0
+If $failed
+  $c = Sub 0 %rc
+  _ = Call 1(M_CAUSE, $c)
+  _ = Call redis::close()
+  _ = Call 5()
+  Return %code
+End
+%type = Call redis::kind(0)
+$ok = CmpEq %type 43
+$nok = MaskNot $ok
+If $nok
+  _ = Call 1(M_CAUSE, CAUSE_SERVER)
+  _ = Call redis::close()
+  Return %code
+End
+_ = Call 5()
+End 0
+
+# 13: node_rec(node) -> byte offset of the record, or -1 when out of range
+Func 13
+local %node = 0
+$len = RegionLen 0
+$uninit = CmpLt $len B_TX
+If $uninit
+  Return -1
+End
+$count = Call 0(M_NODES)
+$in = CmpLtU %node $count
+$out = MaskNot $in
+If $out
+  Return -1
+End
+$base = Call 0(M_NODE_BASE)
+$o = Mul %node N_SIZE
+$r = Add $base $o
+End $r
+
+# 14: ready() -> 1 after a successful init, else 0
+Func 14
+$len = RegionLen 0
+$no = CmpLt $len B_TX
+If $no
+  Return 0
+End
+End 1
+
+# ---- public API --------------------------------------------------------
+
+# init(tx_cap, rx_cap, max_values) -> 0 | ERR_ARG | ERR_STATE. 0 = default.
+Func redis::init
+local %tx = 0
+local %rx = 1
+local %mv = 2
+local %total = 3
+$len = RegionLen 0
+$again = CmpGt $len 0
+If $again
+  Return ERR_STATE
+End
+$d1 = CmpEq %tx 0
+If $d1
+  %tx = DEF_TX
+End
+$d2 = CmpEq %rx 0
+If $d2
+  %rx = DEF_RX
+End
+$d3 = CmpEq %mv 0
+If $d3
+  %mv = DEF_VALUES
+End
+$a1 = CmpLt %tx MIN_TX
+$a2 = CmpGt %tx MAX_REGION
+$a3 = CmpLt %rx MIN_RX
+$a4 = CmpGt %rx MAX_REGION
+$a5 = CmpLt %mv 1
+$a6 = CmpGt %mv MAX_VALUES_LIMIT
+$o1 = MaskOr $a1 $a2
+$o2 = MaskOr $a3 $a4
+$o3 = MaskOr $a5 $a6
+$o4 = MaskOr $o1 $o2
+$bad = MaskOr $o3 $o4
+If $bad
+  Return ERR_ARG
+End
+$t1 = Add B_TX %tx
+$t2 = Add $t1 %rx
+$t3 = Mul %mv N_SIZE
+%total = Add $t2 $t3
+$big = CmpGt %total MAX_REGION
+If $big
+  Return ERR_ARG
+End
+RegionNew u8x1 0 %total
+RegionNew i64x1 1 2
+_ = Call 1(M_FD, -1)
+_ = Call 1(M_EPFD, -1)
+_ = Call 1(M_CONNECT_MS, DEF_CONNECT_MS)
+_ = Call 1(M_REPLY_MS, DEF_REPLY_MS)
+_ = Call 1(M_TX_CAP, %tx)
+_ = Call 1(M_RX_CAP, %rx)
+_ = Call 1(M_MAX_VALUES, %mv)
+$rxb = Add B_TX %tx
+_ = Call 1(M_RX_BASE, $rxb)
+$nb = Add $rxb %rx
+_ = Call 1(M_NODE_BASE, $nb)
+_ = Call 5()
+End 0
+
+# config(connect_ms, reply_ms, db) -> 0 | ERR_ARG | ERR_STATE. 0 ms = keep.
+Func redis::config
+local %cms = 0
+local %rms = 1
+local %db = 2
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+$a1 = CmpLt %cms 0
+$a2 = CmpGt %cms MAX_MS
+$a3 = CmpLt %rms 0
+$a4 = CmpGt %rms MAX_MS
+$a5 = CmpLt %db 0
+$a6 = CmpGt %db MAX_DB
+$o1 = MaskOr $a1 $a2
+$o2 = MaskOr $a3 $a4
+$o3 = MaskOr $a5 $a6
+$o4 = MaskOr $o1 $o2
+$bad = MaskOr $o3 $o4
+If $bad
+  Return ERR_ARG
+End
+$s1 = CmpGt %cms 0
+If $s1
+  _ = Call 1(M_CONNECT_MS, %cms)
+End
+$s2 = CmpGt %rms 0
+If $s2
+  _ = Call 1(M_REPLY_MS, %rms)
+End
+_ = Call 1(M_DB, %db)
+End 0
+
+# set_addr(ipv4, port): ipv4 as a number, 127.0.0.1 = 0x7F000001
+Func redis::set_addr
+local %ip = 0
+local %port = 1
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+$a1 = CmpLt %ip 1
+$a2 = CmpGt %ip 4294967295
+$a3 = CmpLt %port 1
+$a4 = CmpGt %port 65535
+$o1 = MaskOr $a1 $a2
+$o2 = MaskOr $a3 $a4
+$bad = MaskOr $o1 $o2
+If $bad
+  Return ERR_ARG
+End
+_ = Call 1(M_IPV4, %ip)
+_ = Call 1(M_PORT, %port)
+End 0
+
+# set_auth(user_len, pass_len) -> offset where the caller writes the user name
+# immediately followed by the password. (0, 0) turns AUTH off.
+Func redis::set_auth
+local %ul = 0
+local %pl = 1
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+$a1 = CmpLt %ul 0
+$a2 = CmpGt %ul B_AUTH_CAP
+$a3 = CmpLt %pl 0
+$a4 = CmpGt %pl B_AUTH_CAP
+$o1 = MaskOr $a1 $a2
+$o2 = MaskOr $a3 $a4
+$bad = MaskOr $o1 $o2
+If $bad
+  Return ERR_ARG
+End
+$sum = Add %ul %pl
+$big = CmpGt $sum B_AUTH_CAP
+If $big
+  Return ERR_ARG
+End
+$pz = CmpEq %pl 0
+$uz = CmpGt %ul 0
+$nopass = MaskAnd $pz $uz
+If $nopass
+  Return ERR_ARG
+End
+_ = Call 1(M_USER_LEN, %ul)
+_ = Call 1(M_PASS_LEN, %pl)
+End B_AUTH
+
+# connect() -> 0 | ERR_STATE | ERR_CONNECT | ERR_AUTH | ERR_SELECT
+# Drops the current connection and any queued commands, then runs AUTH and
+# SELECT before returning.
+Func redis::connect
+local %fd = 0
+local %epfd = 1
+local %rc = 2
+local %deadline = 3
+local %ip = 4
+local %port = 5
+local %i = 6
+local %len = 7
+local %at = 8
+local %src = 9
+local %part = 10
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+%ip = Call 0(M_IPV4)
+%port = Call 0(M_PORT)
+$noaddr = CmpEq %port 0
+If $noaddr
+  Return ERR_STATE
+End
+_ = Call redis::close()
+_ = Call 4()
+_ = Call 5()
+_ = Call 1(M_CAUSE, CAUSE_NONE)
+
+# sockaddr_in: family 2, port and address in network byte order
+$fam = Cast u8x1 2
+$zb = Cast u8x1 0
+_ = RegionStore u8x1 0 B_SOCKADDR $fam
+$f1 = Add B_SOCKADDR 1
+_ = RegionStore u8x1 0 $f1 $zb
+$ph = ShrU %port 8
+$phb = Cast u8x1 $ph
+$f2 = Add B_SOCKADDR 2
+_ = RegionStore u8x1 0 $f2 $phb
+$pl = BitAnd %port 255
+$plb = Cast u8x1 $pl
+$f3 = Add B_SOCKADDR 3
+_ = RegionStore u8x1 0 $f3 $plb
+%i = 0
+Block
+Loop
+$d = CmpGt %i 3
+BrIf $d 1
+$k = Sub 3 %i
+$sh = Mul $k 8
+$oct = ShrU %ip $sh
+$octm = BitAnd $oct 255
+$ob = Cast u8x1 $octm
+$o4 = Add B_SOCKADDR 4
+$ao = Add $o4 %i
+_ = RegionStore u8x1 0 $ao $ob
+%i = Add %i 1
+Br 0
+End
+End
+%i = 8
+Block
+Loop
+$d2 = CmpGt %i 15
+BrIf $d2 1
+$zo = Add B_SOCKADDR %i
+_ = RegionStore u8x1 0 $zo $zb
+%i = Add %i 1
+Br 0
+End
+End
+
+%fd = SysSocket 2 1 2048
+$nofd = CmpLt %fd 0
+If $nofd
+  _ = Call 1(M_CAUSE, CAUSE_SOCKET)
+  Return ERR_CONNECT
+End
+_ = Call 1(M_FD, %fd)
+_ = SysSetsockopt %fd 2 1
+%epfd = SysEpollCreate 0
+$noep = CmpLt %epfd 0
+If $noep
+  _ = Call 1(M_CAUSE, CAUSE_SOCKET)
+  _ = Call redis::close()
+  Return ERR_CONNECT
+End
+_ = Call 1(M_EPFD, %epfd)
+$ev = ConstI64 4
+$tok = Add %fd 0
+$epa = Add %epfd 0
+$add = ConstI64 1
+_ = CallArg $ev $tok
+$actl = SysEpollCtl $epa $add $tok
+$noadd = CmpLt $actl 0
+If $noadd
+  _ = Call 1(M_CAUSE, CAUSE_SOCKET)
+  _ = Call redis::close()
+  Return ERR_CONNECT
+End
+
+$cms = Call 0(M_CONNECT_MS)
+$now = SysClockGettime 1
+$dur = Mul $cms 1000000
+%deadline = Add $now $dur
+%rc = SysConnect %fd 0 B_SOCKADDR 16
+$pending = CmpEq %rc -115
+If $pending
+  %rc = Call 6(4, %deadline)
+  $exp = CmpEq %rc 0
+  If $exp
+    _ = Call 1(M_CAUSE, CAUSE_TIMEOUT)
+    _ = Call redis::close()
+    Return ERR_CONNECT
+  End
+  # asking again reports the outcome: 0 or -EISCONN mean connected
+  %rc = SysConnect %fd 0 B_SOCKADDR 16
+  $isconn = CmpEq %rc -106
+  If $isconn
+    %rc = 0
+  End
+End
+$refused = CmpEq %rc 0
+$cfail = MaskNot $refused
+If $cfail
+  _ = Call 1(M_CAUSE, CAUSE_SOCKET)
+  _ = Call redis::close()
+  Return ERR_CONNECT
+End
+
+%part = Call 0(M_PASS_LEN)
+$auth = CmpGt %part 0
+If $auth
+  %len = Call 0(M_USER_LEN)
+  $hasu = CmpGt %len 0
+  If $hasu
+    _ = Call redis::begin(3)
+  Else
+    _ = Call redis::begin(2)
+  End
+  _ = Call 10(K_AUTH.off * 256 + K_AUTH.len)
+  %src = B_AUTH
+  # user name (optional), then password
+  Block
+  Loop
+  $skip = CmpEq %len 0
+  $keep = MaskNot $skip
+  If $keep
+    %at = Call redis::arg(%len)
+    %i = 0
+    Block
+    Loop
+    $lt = CmpLt %i %len
+    $e = MaskNot $lt
+    BrIf $e 1
+    $sp = Add %src %i
+    $bv = RegionLoad u8x1 0 $sp
+    $dp = Add %at %i
+    _ = RegionStore u8x1 0 $dp $bv
+    %i = Add %i 1
+    Br 0
+    End
+    End
+    %src = Add %src %len
+  End
+  $last = CmpEq %part 0
+  BrIf $last 1
+  %len = %part
+  %part = 0
+  Br 0
+  End
+  End
+  %rc = Call 12(ERR_AUTH)
+  $afail = CmpLt %rc 0
+  If $afail
+    Return ERR_AUTH
+  End
+End
+
+$db = Call 0(M_DB)
+$sel = CmpGt $db 0
+If $sel
+  _ = Call redis::begin(2)
+  _ = Call 10(K_SELECT.off * 256 + K_SELECT.len)
+  _ = Call redis::arg_int($db)
+  %rc = Call 12(ERR_SELECT)
+  $sfail = CmpLt %rc 0
+  If $sfail
+    Return ERR_SELECT
+  End
+End
+End 0
+
+# close() -> 0. Safe to call at any time.
+Func redis::close
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return 0
+End
+$epfd = Call 0(M_EPFD)
+$eo = CmpGt $epfd -1
+If $eo
+  _ = SysClose $epfd
+End
+$fd = Call 0(M_FD)
+$fo = CmpGt $fd -1
+If $fo
+  _ = SysClose $fd
+End
+_ = Call 1(M_EPFD, -1)
+_ = Call 1(M_FD, -1)
+End 0
+
+# state() -> 1 connected, 0 not connected
+Func redis::state
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return 0
+End
+$fd = Call 0(M_FD)
+$open = CmpGt $fd -1
+If $open
+  Return 1
+End
+End 0
+
+# cause() -> CAUSE_* of the last connect() or exec()
+Func redis::cause
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return CAUSE_NONE
+End
+$c = Call 0(M_CAUSE)
+End $c
+
+# reset() -> 0. Drops queued commands without sending them.
+Func redis::reset
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+_ = Call 4()
+End 0
+
+# begin(nargs) -> 0 | ERR_*. Starts a command of nargs arguments (name included).
+Func redis::begin
+local %n = 0
+local %pos = 1
+local %cmds = 2
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+$left = Call 0(M_ARGS_LEFT)
+$open = CmpGt $left 0
+If $open
+  _ = Call 1(M_BROKEN, 1)
+  Return ERR_STATE
+End
+$few = CmpLt %n 1
+If $few
+  _ = Call 1(M_BROKEN, 1)
+  Return ERR_ARG
+End
+%pos = Call 0(M_TX_LEN)
+%cmds = Call 0(M_CMDS)
+$cap = Call 0(M_TX_CAP)
+$mv = Call 0(M_MAX_VALUES)
+$need = Add %pos FRAME_SLACK
+$full = CmpGt $need $cap
+$cm = CmpLt %cmds $mv
+$many = MaskNot $cm
+$big = MaskOr $full $many
+If $big
+  _ = Call 1(M_BROKEN, 1)
+  Return ERR_TOO_BIG
+End
+$at = Add B_TX %pos
+$star = Cast u8x1 42
+_ = RegionStore u8x1 0 $at $star
+$p1 = Add $at 1
+$p2 = Call 2($p1, %n)
+$p3 = Call 3($p2)
+$nl = Sub $p3 B_TX
+_ = Call 1(M_TX_LEN, $nl)
+$nc = Add %cmds 1
+_ = Call 1(M_CMDS, $nc)
+_ = Call 1(M_ARGS_LEFT, %n)
+End 0
+
+# arg(len) -> offset in redis.buf where the caller writes exactly len bytes,
+# or ERR_*. The bytes may hold anything, including CR, LF and NUL.
+Func redis::arg
+local %len = 0
+local %pos = 1
+local %body = 2
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+$left = Call 0(M_ARGS_LEFT)
+$none = CmpLt $left 1
+If $none
+  _ = Call 1(M_BROKEN, 1)
+  Return ERR_STATE
+End
+$cap = Call 0(M_TX_CAP)
+$neg = CmpLt %len 0
+If $neg
+  _ = Call 1(M_BROKEN, 1)
+  Return ERR_ARG
+End
+%pos = Call 0(M_TX_LEN)
+$free = Sub $cap %pos
+$room = Sub $free FRAME_SLACK
+$big = CmpGt %len $room
+If $big
+  _ = Call 1(M_BROKEN, 1)
+  Return ERR_TOO_BIG
+End
+$at = Add B_TX %pos
+$dol = Cast u8x1 36
+_ = RegionStore u8x1 0 $at $dol
+$p1 = Add $at 1
+$p2 = Call 2($p1, %len)
+%body = Call 3($p2)
+$be = Add %body %len
+$p3 = Call 3($be)
+$nl = Sub $p3 B_TX
+_ = Call 1(M_TX_LEN, $nl)
+$nleft = Sub $left 1
+_ = Call 1(M_ARGS_LEFT, $nleft)
+End %body
+
+# arg_int(value) -> 0 | ERR_*. Appends a signed integer argument.
+Func redis::arg_int
+local %v = 0
+local %end = 1
+local %len = 2
+local %at = 3
+local %i = 4
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_STATE
+End
+# format once beyond the digit scratch used by put_dec to learn the length
+$tmp = Add B_SOCKADDR 64
+%end = Call 2($tmp, %v)
+%len = Sub %end $tmp
+%at = Call redis::arg(%len)
+$bad = CmpLt %at 0
+If $bad
+  Return %at
+End
+%end = Call 2(%at, %v)
+_ = Call 3(%end)
+End 0
+
+# exec() -> number of replies | ERR_NOT_SENT | ERR_UNKNOWN
+# ERR_NOT_SENT: no byte of the batch reached the socket.
+# ERR_UNKNOWN: the server may or may not have run some of the commands.
+# Both close the connection (except for an unfinished batch). Nothing is ever
+# sent again by this package.
+Func redis::exec
+local %cmds = 0
+local %rc = 1
+local %sent = 2
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_NOT_SENT
+End
+_ = Call 5()
+_ = Call 1(M_CAUSE, CAUSE_NONE)
+$left = Call 0(M_ARGS_LEFT)
+$broken = Call 0(M_BROKEN)
+$o = CmpGt $left 0
+$b = CmpGt $broken 0
+$bad = MaskOr $o $b
+If $bad
+  _ = Call 4()
+  _ = Call 1(M_CAUSE, CAUSE_BATCH)
+  Return ERR_NOT_SENT
+End
+%cmds = Call 0(M_CMDS)
+$empty = CmpEq %cmds 0
+If $empty
+  Return 0
+End
+$tms = Call 0(M_REPLY_MS)
+%rc = Call 9(%cmds, $tms)
+_ = Call 4()
+$failed = CmpLt %rc 0
+If $failed
+  $c = Sub 0 %rc
+  _ = Call 1(M_CAUSE, $c)
+  %sent = Call 0(M_SENT)
+  _ = Call redis::close()
+  $some = CmpGt %sent 0
+  If $some
+    Return ERR_UNKNOWN
+  End
+  Return ERR_NOT_SENT
+End
+End %cmds
+
+# received() -> complete replies read by the last exec(), also after a failure
+Func redis::received
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return 0
+End
+$n = Call 0(M_REPLIES)
+End $n
+
+# reply(i) -> value handle of the i-th reply, or ERR_ARG
+Func redis::reply
+local %i = 0
+$r = Call 14()
+$no = CmpEq $r 0
+If $no
+  Return ERR_ARG
+End
+$n = Call 0(M_REPLIES)
+$in = CmpLtU %i $n
+$out = MaskNot $in
+If $out
+  Return ERR_ARG
+End
+$base = Call 0(M_NODE_BASE)
+$o = Mul %i N_SIZE
+$rec = Add $base $o
+$a = Add $rec N_TOP
+$v = Call 0($a)
+End $v
+
+# kind(value) -> '+' 43 | '-' 45 | ':' 58 | '$' 36 | '*' 42 | ERR_ARG
+Func redis::kind
+local %node = 0
+$rec = Call 13(%node)
+$bad = CmpLt $rec 0
+If $bad
+  Return ERR_ARG
+End
+$a = Add $rec N_TYPE
+$v = Call 0($a)
+End $v
+
+# int(value) -> the integer of a ':' value, 0 for anything else
+Func redis::int
+local %node = 0
+$rec = Call 13(%node)
+$bad = CmpLt $rec 0
+If $bad
+  Return 0
+End
+$t = Add $rec N_TYPE
+$type = Call 0($t)
+$is = CmpEq $type 58
+$isnt = MaskNot $is
+If $isnt
+  Return 0
+End
+$a = Add $rec N_VALUE
+$v = Call 0($a)
+End $v
+
+# str_off(value) -> offset in redis.buf of a '+', '-' or non-null '$' value,
+# otherwise ERR_ARG
+Func redis::str_off
+local %node = 0
+local %type = 1
+$rec = Call 13(%node)
+$bad = CmpLt $rec 0
+If $bad
+  Return ERR_ARG
+End
+$t = Add $rec N_TYPE
+%type = Call 0($t)
+$i1 = CmpEq %type 58
+$i2 = CmpEq %type 42
+$nostr = MaskOr $i1 $i2
+If $nostr
+  Return ERR_ARG
+End
+$l = Add $rec N_LEN
+$len = Call 0($l)
+$null = CmpLt $len 0
+If $null
+  Return ERR_ARG
+End
+$a = Add $rec N_VALUE
+$v = Call 0($a)
+End $v
+
+# len(value) -> string length or array element count; -1 for null
+# (also -1 for an invalid handle: check kind first)
+Func redis::len
+local %node = 0
+$rec = Call 13(%node)
+$bad = CmpLt $rec 0
+If $bad
+  Return -1
+End
+$a = Add $rec N_LEN
+$v = Call 0($a)
+End $v
+
+# item(array, k) -> handle of element k, or ERR_ARG
+Func redis::item
+local %node = 0
+local %k = 1
+local %rec = 2
+local %count = 3
+local %cur = 4
+local %i = 5
+%rec = Call 13(%node)
+$bad = CmpLt %rec 0
+If $bad
+  Return ERR_ARG
+End
+$t = Add %rec N_TYPE
+$type = Call 0($t)
+$isarr = CmpEq $type 42
+$notarr = MaskNot $isarr
+If $notarr
+  Return ERR_ARG
+End
+$l = Add %rec N_LEN
+%count = Call 0($l)
+$in = CmpLt %k %count
+$neg = CmpLt %k 0
+$out = MaskNot $in
+$ob = MaskOr $out $neg
+If $ob
+  Return ERR_ARG
+End
+%cur = Add %node 1
+# flat arrays are contiguous: jump straight to the element
+$n = Add %rec N_NEXT
+$next = Call 0($n)
+$span = Sub $next %cur
+$flat = CmpEq $span %count
+If $flat
+  $d = Add %cur %k
+  Return $d
+End
+%i = 0
+Block
+Loop
+$lt = CmpLt %i %k
+$stop = MaskNot $lt
+BrIf $stop 1
+$cr = Call 13(%cur)
+$cbad = CmpLt $cr 0
+If $cbad
+  Return ERR_ARG
+End
+$cn = Add $cr N_NEXT
+%cur = Call 0($cn)
+%i = Add %i 1
+Br 0
+End
+End
+End %cur
