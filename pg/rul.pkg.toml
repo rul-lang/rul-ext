@@ -1,0 +1,9 @@
+[package]
+name = "pg"
+version = "0.1.0"
+repository = "https://github.com/rul-lang/rul-ext"
+subdir = "pg"
+entry_module = "pg.rul"
+cap = "0xc8"
+stdlib_deps = []
+description = "Pure-Rul PostgreSQL 3.0 client: 3-region core (0x0), zero-FFI TCP transport (pg_net.rul, 0xc8), optional OpenSSL 3 TLS transport (pg_tls.rul, 0x4c8 via stdlib/tls.rul), SCRAM-SHA-256, prepared statements, transactions, deadlines, no automatic resend"
