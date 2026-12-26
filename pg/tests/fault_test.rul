@@ -1057,6 +1057,7 @@ local %sc6 = 6
 local %sc7 = 7
 local %sc8 = 8
 local %sc9 = 9
+local %before = 10
 
 %sc0 = 1
 $lost_tests_t1 = Call 36(63, 5)
@@ -1214,28 +1215,38 @@ $lost_tests_m83 = CmpEq %sc6 1
 If $lost_tests_m83
   Return 506
 End
+%before = -1
 %sc7 = 1
 $lost_tests_t84 = Call pg::connect()
 $lost_tests_m85 = CmpEq $lost_tests_t84 0
 $lost_tests_m86 = MaskNot $lost_tests_m85
 $lost_tests_m87 = MaskNot $lost_tests_m86
 If $lost_tests_m87
-  $lost_tests_t88 = Call pg::tx_begin()
-  $lost_tests_m89 = CmpEq $lost_tests_t88 0
-  $lost_tests_m90 = MaskNot $lost_tests_m89
-  $lost_tests_m91 = MaskNot $lost_tests_m90
-  If $lost_tests_m91
-    $lost_tests_t92 = Call pg::tx_commit()
-    $lost_tests_m93 = CmpEq $lost_tests_t92 -6
-    $lost_tests_m94 = MaskNot $lost_tests_m93
-    $lost_tests_m95 = MaskNot $lost_tests_m94
-    If $lost_tests_m95
-      $lost_tests_t96 = Call pg::state()
-      $lost_tests_m97 = CmpEq $lost_tests_t96 0
-      $lost_tests_m98 = MaskNot $lost_tests_m97
-      $lost_tests_m99 = MaskNot $lost_tests_m98
-      If $lost_tests_m99
-        %sc7 = 0
+  $lost_tests_t87a = Call 29(255, 7)
+  $lost_tests_m87b = CmpEq $lost_tests_t87a 1
+  If $lost_tests_m87b
+    $lost_tests_t87c = Call pg::next_row()
+    $lost_tests_m87d = CmpEq $lost_tests_t87c 1
+    If $lost_tests_m87d
+      %before = Call pg::col_i64(0)
+      $lost_tests_t88 = Call pg::tx_begin()
+      $lost_tests_m89 = CmpEq $lost_tests_t88 0
+      $lost_tests_m90 = MaskNot $lost_tests_m89
+      $lost_tests_m91 = MaskNot $lost_tests_m90
+      If $lost_tests_m91
+        $lost_tests_t92 = Call pg::tx_commit()
+        $lost_tests_m93 = CmpEq $lost_tests_t92 -6
+        $lost_tests_m94 = MaskNot $lost_tests_m93
+        $lost_tests_m95 = MaskNot $lost_tests_m94
+        If $lost_tests_m95
+          $lost_tests_t96 = Call pg::state()
+          $lost_tests_m97 = CmpEq $lost_tests_t96 0
+          $lost_tests_m98 = MaskNot $lost_tests_m97
+          $lost_tests_m99 = MaskNot $lost_tests_m98
+          If $lost_tests_m99
+            %sc7 = 0
+          End
+        End
       End
     End
   End
@@ -1287,7 +1298,8 @@ If $lost_tests_m122
   Return 509
 End
 $lost_tests_t123 = Call pg::col_i64(0)
-$lost_tests_m124 = CmpEq $lost_tests_t123 1
+$lost_tests_t126 = Add %before 1
+$lost_tests_m124 = CmpEq $lost_tests_t123 $lost_tests_t126
 $lost_tests_m125 = MaskNot $lost_tests_m124
 If $lost_tests_m125
   Return 510

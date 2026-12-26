@@ -266,7 +266,9 @@ class Handler(socketserver.BaseRequestHandler):
                 print("COMMIT", self.user, self.client_address, len(self.buf), flush=True)
             raise Gone
         elif sql == b"commits":
-            self.send(row_description([20]) + data_row([b"%d" % commits]) + complete(b"SELECT 1") + ready())
+            with lock:
+                n = commits
+            self.send(row_description([20]) + data_row([b"%d" % n]) + complete(b"SELECT 1") + ready())
         elif sql.startswith(b"M"):
             which = int(sql[1:])
             self.send(MALFORMED[which])
@@ -344,6 +346,8 @@ def silent():
     held = []
     while True:
         held.append(listener.accept()[0])
+        if len(held) > 64:
+            held.pop(0).close()
 
 
 def main():
