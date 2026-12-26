@@ -9,6 +9,16 @@ jobs:
   verify-modules:
     name: O(N) Module Verifier (rul check --module)
     runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 16399:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - name: Install Rul Toolchain
@@ -28,6 +38,9 @@ jobs:
           rul check --shared openapi/openapi.rul
           rul check --module openapi/rul_openapi_cli.rul
           rul check --module openapi/tests/openapi_test.rul
+          rul check --module redis/redis.rul
+          rul check --module redis/tests/server_test.rul
+          rul check --module redis/tests/fault_test.rul
       - name: Run Tier 0 == AOT differential test suites
         run: |
           rul link time_iso/time_iso.rul time_iso/tests/time_iso_test.rul -o /tmp/time_iso_test.rl
@@ -48,3 +61,5 @@ jobs:
           echo "$out_opt" | grep -q "Output_i64=0 "
       - name: Build and test the static rul-openapi CLI
         run: bash openapi/tests/run_cli_tests.sh
+      - name: Test the redis package (real Redis + fake server, plain and --optimize)
+        run: bash redis/tests/run_tests.sh

@@ -10,7 +10,7 @@
 To keep the core [`rul-lang/rul`](https://github.com/rul-lang/rul) compiler, `O(N)` verifier, and embedded `rul-mcp` onboarding catalog lean and permanently stable while scaling the ecosystem without limit:
 
 1. **Tier 1 — Core `stdlib/` (`rul-lang/rul/stdlib`):** Minimal, universally needed systems & columnar primitives (`vec`, `hashmap`, `slab`, `string`, `str_buf`, `group_by`, `io`, `http`, `http_client`, `ws_frame`, `tls`, `json_tape`, `hex`, `base64`, `sha256`, `sqlite`, `sqlite_stmt`) embedded directly in `rul` and `rul-mcp`.
-2. **Tier 2 — Official Extensions (`rul-lang/rul-ext`, *this repository*):** Domain formats, application protocols, and connectors maintained alongside Rul (`csv`, `zip`, `smtp`, `time_iso`, `openapi`, and future packages) — each isolated in its own subdirectory with an explicit `rul.pkg.toml` capability ceiling so consumers link only the packages they actually use.
+2. **Tier 2 — Official Extensions (`rul-lang/rul-ext`, *this repository*):** Domain formats, application protocols, and connectors maintained alongside Rul (`csv`, `zip`, `smtp`, `time_iso`, `openapi`, `redis`, and future packages) — each isolated in its own subdirectory with an explicit `rul.pkg.toml` capability ceiling so consumers link only the packages they actually use.
 3. **Tier 3 — Community & Domain Packages (`github.com/<org>/<pkg>`):** Decentralized Git-hosted Rul libraries verified by `SHA-256` lockfiles and `CapabilityMask` link-time sandboxing.
 
 ---
@@ -24,6 +24,7 @@ To keep the core [`rul-lang/rul`](https://github.com/rul-lang/rul) compiler, `O(
 | **[`smtp`](./smtp/smtp.rul)** | `smtp/smtp.rul` | `0x408` (`CAP_FFI \| CAP_DIVERGE`) | `tls`, `base64` | RFC 5321 / 4954 / 3207 / 5322 / 2047 SMTP client (`STARTTLS`, implicit TLS 1.2/1.3 via `stdlib/tls.rul`, `AUTH PLAIN`/`LOGIN`, UTF-8 RFC 2047 headers, credential buffer zeroization). |
 | **[`time_iso`](./time_iso/time_iso.rul)** | `time_iso/time_iso.rul` | `0x0` (`CAP_NONE`) | *(none)* | Zero-syscall, zero-FFI bidirectional ISO-8601 UTC <-> Unix seconds/milliseconds formatter & strict parser over `Plain` regions (`0000..=9999` Gregorian, Euclidean floor division, `LoopBound`-verified, `TaskSpawn` & `RLFX` safe). |
 | **[`openapi`](./openapi/openapi.rul)** | `openapi/openapi.rul` (+ CLI `openapi/rul_openapi_cli.rul`) | `0x0` (`CAP_NONE`) core, `0x138` CLI | *(none)* | Zero-syscall, zero-FFI OpenAPI 3.1.0 generator: scans `# @openapi...` annotations across many `.rul` files, validates routes/schemas cross-file, emits RFC 8259 JSON and Scalar / Swagger UI HTML5 pages (`TaskSpawn` & `RLFX` safe). Ships a static pure-Rul `rul-openapi` CLI (0 `.so`). See [`openapi/README.md`](./openapi/README.md). |
+| **[`redis`](./redis/redis.rul)** | `redis/redis.rul` | `0xc8` (`CAP_NET \| CAP_CLOCK \| CAP_DIVERGE`) | *(none)* | Zero-FFI RESP2 client: binary-safe arguments, pipelining, `AUTH`/`SELECT`, connect and reply deadlines, "not sent" vs "unknown" errors, never resends. See [`redis/README.md`](./redis/README.md). |
 
 ---
 
@@ -40,6 +41,7 @@ rul check --module time_iso/time_iso.rul
 rul check --module openapi/openapi.rul
 rul check --shared openapi/openapi.rul
 rul check --module openapi/rul_openapi_cli.rul
+rul check --module redis/redis.rul
 
 # Link an extension module into your application with zero silent capability escalation
 rul link csv/csv.rul src/main.rul -o build/app.rl
@@ -52,6 +54,7 @@ rul link time_iso/time_iso.rul time_iso/tests/time_iso_test.rul -o /tmp/time_iso
 rul run /tmp/time_iso_test.rl
 rul link openapi/openapi.rul openapi/tests/openapi_test.rul -o /tmp/openapi_test.rl
 rul run /tmp/openapi_test.rl
+bash redis/tests/run_tests.sh   # needs a disposable Redis on 127.0.0.1:16399
 
 # Build the static pure-Rul OpenAPI generator CLI (no shared objects) and run its end-to-end tests
 rul link --optimize openapi/openapi.rul openapi/rul_openapi_cli.rul -o build/rul-openapi.rl
