@@ -1,0 +1,844 @@
+# link: redis/redis.rul
+# End-to-end tests of the `redis` package against a real Redis server on
+# 127.0.0.1:16399 (no password on the default user; the server is written to).
+#
+# Returns 0 on pass. A failed check prints "FAIL <id>" and traps.
+cap NET|CLOCK|DIVERGE|STDIO
+default fg=1 pol=simd
+
+const LOCALHOST = 2130706433
+const PORT = 16399
+const REFUSED_PORT = 16396
+const INT_MAX = 9223372036854775807
+const INT_MIN = -9223372036854775807 - 1
+
+import region redis.buf 0
+import region redis.ev 1
+
+import func redis::init 0
+import func redis::config 1
+import func redis::set_addr 2
+import func redis::set_auth 3
+import func redis::connect 4
+import func redis::close 5
+import func redis::state 6
+import func redis::cause 7
+import func redis::reset 8
+import func redis::begin 9
+import func redis::arg 10
+import func redis::arg_int 11
+import func redis::exec 12
+import func redis::received 13
+import func redis::reply 14
+import func redis::kind 15
+import func redis::int 16
+import func redis::str_off 17
+import func redis::len 18
+import func redis::item 19
+
+export func redis_server_test::main 43
+
+proof 1 rule=region_decl target=0 lo=0 hi=268435456 witness=u8:plain
+proof 2 rule=region_decl target=1 lo=0 hi=2 witness=i64:plain
+proof 3 rule=region_decl target=2 lo=0 hi=64 witness=u8:plain
+
+proof 4 rule=func_sig target=0 lo=3 hi=i64,i64,i64 witness=i64
+proof 5 rule=func_sig target=1 lo=3 hi=i64,i64,i64 witness=i64
+proof 6 rule=func_sig target=2 lo=2 hi=i64,i64 witness=i64
+proof 7 rule=func_sig target=3 lo=2 hi=i64,i64 witness=i64
+proof 8 rule=func_sig target=4 lo=0 hi=0 witness=i64
+proof 9 rule=func_sig target=5 lo=0 hi=0 witness=i64
+proof 10 rule=func_sig target=6 lo=0 hi=0 witness=i64
+proof 11 rule=func_sig target=7 lo=0 hi=0 witness=i64
+proof 12 rule=func_sig target=8 lo=0 hi=0 witness=i64
+proof 13 rule=func_sig target=9 lo=1 hi=i64 witness=i64
+proof 14 rule=func_sig target=10 lo=1 hi=i64 witness=i64
+proof 15 rule=func_sig target=11 lo=1 hi=i64 witness=i64
+proof 16 rule=func_sig target=12 lo=0 hi=0 witness=i64
+proof 17 rule=func_sig target=13 lo=0 hi=0 witness=i64
+proof 18 rule=func_sig target=14 lo=1 hi=i64 witness=i64
+proof 19 rule=func_sig target=15 lo=1 hi=i64 witness=i64
+proof 20 rule=func_sig target=16 lo=1 hi=i64 witness=i64
+proof 21 rule=func_sig target=17 lo=1 hi=i64 witness=i64
+proof 22 rule=func_sig target=18 lo=1 hi=i64 witness=i64
+proof 23 rule=func_sig target=19 lo=2 hi=i64,i64 witness=i64
+proof 24 rule=func_sig target=20 lo=1 hi=i64 witness=i64
+proof 25 rule=func_sig target=21 lo=2 hi=i64,i64 witness=i64
+proof 26 rule=func_sig target=22 lo=3 hi=i64,i64,i64 witness=i64
+proof 27 rule=func_sig target=23 lo=2 hi=i64,i64 witness=i64
+proof 28 rule=func_sig target=24 lo=1 hi=i64 witness=i64
+proof 29 rule=func_sig target=25 lo=1 hi=i64 witness=i64
+proof 30 rule=func_sig target=26 lo=2 hi=i64,i64 witness=i64
+proof 31 rule=func_sig target=27 lo=3 hi=i64,i64,i64 witness=i64
+proof 32 rule=func_sig target=28 lo=1 hi=i64 witness=i64
+proof 33 rule=func_sig target=29 lo=2 hi=i64,i64 witness=i64
+proof 34 rule=func_sig target=30 lo=3 hi=i64,i64,i64 witness=i64
+proof 35 rule=func_sig target=31 lo=3 hi=i64,i64,i64 witness=i64
+proof 36 rule=func_sig target=32 lo=3 hi=i64,i64,i64 witness=i64
+proof 37 rule=func_sig target=33 lo=4 hi=i64,i64,i64,i64 witness=i64
+proof 38 rule=func_sig target=34 lo=1 hi=i64 witness=i64
+proof 39 rule=func_sig target=35 lo=0 hi=0 witness=i64
+proof 40 rule=func_sig target=36 lo=0 hi=0 witness=i64
+proof 41 rule=func_sig target=37 lo=0 hi=0 witness=i64
+proof 42 rule=func_sig target=38 lo=0 hi=0 witness=i64
+proof 43 rule=func_sig target=39 lo=0 hi=0 witness=i64
+proof 44 rule=func_sig target=40 lo=0 hi=0 witness=i64
+proof 45 rule=func_sig target=41 lo=0 hi=0 witness=i64
+proof 46 rule=func_sig target=42 lo=0 hi=0 witness=i64
+proof 47 rule=func_sig target=43 lo=0 hi=0 witness=i64
+
+func_region_effect func=0 slots=0,1 pre=owned post=owned
+func_region_effect func=1 slots=0 pre=owned post=owned
+func_region_effect func=2 slots=0 pre=owned post=owned
+func_region_effect func=3 slots=0 pre=owned post=owned
+func_region_effect func=4 slots=0,1 pre=owned post=owned
+func_region_effect func=5 slots=0 pre=owned post=owned
+func_region_effect func=6 slots=0 pre=owned post=owned
+func_region_effect func=7 slots=0 pre=owned post=owned
+func_region_effect func=8 slots=0 pre=owned post=owned
+func_region_effect func=9 slots=0 pre=owned post=owned
+func_region_effect func=10 slots=0 pre=owned post=owned
+func_region_effect func=11 slots=0 pre=owned post=owned
+func_region_effect func=12 slots=0,1 pre=owned post=owned
+func_region_effect func=13 slots=0 pre=owned post=owned
+func_region_effect func=14 slots=0 pre=owned post=owned
+func_region_effect func=15 slots=0 pre=owned post=owned
+func_region_effect func=16 slots=0 pre=owned post=owned
+func_region_effect func=17 slots=0 pre=owned post=owned
+func_region_effect func=18 slots=0 pre=owned post=owned
+func_region_effect func=19 slots=0 pre=owned post=owned
+func_region_effect func=20 slots=2 pre=owned post=owned
+func_region_effect func=21 slots=2 pre=owned post=owned
+func_region_effect func=22 slots=2 pre=owned post=owned
+func_region_effect func=23 slots=0 pre=owned post=owned
+func_region_effect func=24 slots=0,2 pre=owned post=owned
+func_region_effect func=25 slots=0,2 pre=owned post=owned
+func_region_effect func=26 slots=0,2 pre=owned post=owned
+func_region_effect func=27 slots=0,2 pre=owned post=owned
+func_region_effect func=28 slots=0,2 pre=owned post=owned
+func_region_effect func=29 slots=0,1,2 pre=owned post=owned
+func_region_effect func=30 slots=0,2 pre=owned post=owned
+func_region_effect func=31 slots=0,2 pre=owned post=owned
+func_region_effect func=32 slots=0,2 pre=owned post=owned
+func_region_effect func=33 slots=0,2 pre=owned post=owned
+func_region_effect func=35 slots=0,1,2 pre=owned post=owned
+func_region_effect func=36 slots=0,1,2 pre=owned post=owned
+func_region_effect func=37 slots=0,1,2 pre=owned post=owned
+func_region_effect func=38 slots=0,1,2 pre=owned post=owned
+func_region_effect func=39 slots=0,1,2 pre=owned post=owned
+func_region_effect func=40 slots=0,1,2 pre=owned post=owned
+func_region_effect func=41 slots=0,1,2 pre=owned post=owned
+func_region_effect func=42 slots=0,1,2 pre=owned post=owned
+func_region_effect func=43 slots=0,1,2 pre=owned post=owned
+
+data seg 0 {
+  M_FAIL = "FAIL "
+  PING = "PING"
+  PONG = "PONG"
+  SET = "SET"
+  GET = "GET"
+  DEL = "DEL"
+  KBIN = "t:bin"
+  KMISS = "t:missing"
+  KLIST = "t:list"
+  KNUM = "t:num"
+  KDB = "t:db"
+  OK = "OK"
+  RPUSH = "RPUSH"
+  LLEN = "LLEN"
+  LRANGE = "LRANGE"
+  BLPOP = "BLPOP"
+  EVAL = "EVAL"
+  NESTED = "return {1,{2,'a',{}},false,3}"
+  INCRBY = "INCRBY"
+  A = "a"
+  ERRP = "ERR"
+  NOSUCH = "NOSUCHCMD"
+  EMPTY = ""
+  V1 = "one"
+  CLIENT = "CLIENT"
+  ID = "ID"
+  KILL = "KILL"
+  SKIPME = "SKIPME"
+  NO = "no"
+  ACL = "ACL"
+  SETUSER = "SETUSER"
+  DELUSER = "DELUSER"
+  WHOAMI = "WHOAMI"
+  USER = "rultest"
+  RULE_ON = "on"
+  RULE_PW = ">s3cret-demo"
+  RULE_KEYS = "~*"
+  RULE_CMDS = "+@all"
+  CREDS = "rultests3cret-demo"
+  BADCREDS = "rultestwrong-pw"
+  DB_SEVEN = "seven"
+}
+
+# ---- assertion helpers -------------------------------------------------
+
+# put_dec3
+Func 20
+local %v = 0
+local %d = 1
+$h = Div %v 100
+$hm = Rem $h 10
+$hc = Add $hm 48
+$hb = Cast u8x1 $hc
+_ = RegionStore u8x1 2 5 $hb
+$t = Div %v 10
+$tm = Rem $t 10
+$tc = Add $tm 48
+$tb = Cast u8x1 $tc
+_ = RegionStore u8x1 2 6 $tb
+$om = Rem %v 10
+$oc = Add $om 48
+$ob = Cast u8x1 $oc
+_ = RegionStore u8x1 2 7 $ob
+End 0
+
+# prints "FAIL nnn" to stderr and traps when cond is false
+# ck
+Func 21
+local %cond = 0
+local %id = 1
+local %i = 2
+$bad = CmpEq %cond 0
+If $bad
+  %i = 0
+  Block
+  Loop
+  $d = CmpGt %i 4
+  BrIf $d 1
+  $o = Add M_FAIL.off %i
+  $c = ConstDataLoad u8x1 0 $o
+  _ = RegionStore u8x1 2 %i $c
+  %i = Add %i 1
+  Br 0
+  End
+  End
+  _ = Call 20(%id)
+  $nl = Cast u8x1 10
+  _ = RegionStore u8x1 2 8 $nl
+  _ = SysWrite 2 2 0 9
+  _ = Div 1 0
+End
+End 0
+
+# eq
+Func 22
+local %a = 0
+local %b = 1
+local %id = 2
+$c = CmpEq %a %b
+$ci = Cast i64x1 $c
+_ = Call 21($ci, %id)
+End 0
+
+# copies data seg bytes to redis.buf[at..]
+# put_at
+Func 23
+local %at = 0
+local %packed = 1
+local %i = 2
+local %len = 3
+local %off = 4
+%off = ShrU %packed 8
+%len = BitAnd %packed 255
+%i = 0
+Block
+Loop
+$lt = CmpLt %i %len
+$d = MaskNot $lt
+BrIf $d 1
+$s = Add %off %i
+$b = ConstDataLoad u8x1 0 $s
+$t = Add %at %i
+_ = RegionStore u8x1 0 $t $b
+%i = Add %i 1
+Br 0
+End
+End
+End 0
+
+# appends one argument taken from the data seg
+# put
+Func 24
+local %packed = 0
+local %at = 1
+$len = BitAnd %packed 255
+%at = Call redis::arg($len)
+$ok = CmpGt %at 0
+$oki = Cast i64x1 $ok
+_ = Call 21($oki, 900)
+_ = Call 23(%at, %packed)
+End 0
+
+# c1
+Func 25
+local %a = 0
+$r = Call redis::begin(1)
+_ = Call 22($r, 0, 901)
+_ = Call 24(%a)
+End 0
+
+# c2
+Func 26
+local %a = 0
+local %b = 1
+$r = Call redis::begin(2)
+_ = Call 22($r, 0, 902)
+_ = Call 24(%a)
+_ = Call 24(%b)
+End 0
+
+# c3
+Func 27
+local %a = 0
+local %b = 1
+local %c = 2
+$r = Call redis::begin(3)
+_ = Call 22($r, 0, 903)
+_ = Call 24(%a)
+_ = Call 24(%b)
+_ = Call 24(%c)
+End 0
+
+# num
+Func 28
+local %v = 0
+$r = Call redis::arg_int(%v)
+_ = Call 22($r, 0, 904)
+End 0
+
+# exec() must return `want`
+# run
+Func 29
+local %want = 0
+local %id = 1
+$n = Call redis::exec()
+_ = Call 22($n, %want, %id)
+End 0
+
+# value `h` must be a string of type `kind` equal to the data seg text
+# str
+Func 30
+local %h = 0
+local %packed = 1
+local %id = 2
+local %i = 3
+local %len = 4
+local %at = 5
+local %off = 6
+%len = BitAnd %packed 255
+%off = ShrU %packed 8
+$l = Call redis::len(%h)
+_ = Call 22($l, %len, %id)
+%at = Call redis::str_off(%h)
+%i = 0
+Block
+Loop
+$lt = CmpLt %i %len
+$d = MaskNot $lt
+BrIf $d 1
+$s = Add %off %i
+$a = ConstDataLoad u8x1 0 $s
+$aw = Cast $a
+$t = Add %at %i
+$b = RegionLoad u8x1 0 $t
+$bw = Cast $b
+_ = Call 22($aw, $bw, %id)
+%i = Add %i 1
+Br 0
+End
+End
+End 0
+
+# reply `i` is a value of RESP type `type`
+# typed
+Func 31
+local %i = 0
+local %type = 1
+local %id = 2
+local %h = 3
+%h = Call redis::reply(%i)
+$k = Call redis::kind(%h)
+_ = Call 22($k, %type, %id)
+End %h
+
+# reply `i` is the integer `want`
+# isint
+Func 32
+local %i = 0
+local %want = 1
+local %id = 2
+local %h = 3
+%h = Call 31(%i, 58, %id)
+$v = Call redis::int(%h)
+_ = Call 22($v, %want, %id)
+End 0
+
+# reply `i` is the string `want` of RESP type `type`
+# isstr
+Func 33
+local %i = 0
+local %type = 1
+local %want = 2
+local %id = 3
+local %h = 4
+%h = Call 31(%i, %type, %id)
+_ = Call 30(%h, %want, %id)
+End 0
+
+# sleep_ms
+Func 34
+local %ms = 0
+local %until = 1
+$now = SysClockGettime 1
+$dur = Mul %ms 1000000
+%until = Add $now $dur
+Block
+Loop
+$t = SysClockGettime 1
+$done = CmpGt $t %until
+BrIf $done 1
+Br 0
+End
+End
+End 0
+
+
+
+# lifecycle
+Func 35
+$s0 = Call redis::state()
+_ = Call 22($s0, 0, 1)
+$c0 = Call redis::connect()
+_ = Call 22($c0, -2, 2)
+$e0 = Call redis::exec()
+_ = Call 22($e0, -5, 3)
+$k0 = Call redis::kind(0)
+_ = Call 22($k0, -1, 4)
+$b0 = Call redis::begin(1)
+_ = Call 22($b0, -2, 5)
+$i1 = Call redis::init(10, 0, 0)
+_ = Call 22($i1, -1, 6)
+$i2 = Call redis::init(0, 0, 0)
+_ = Call 22($i2, 0, 7)
+$i3 = Call redis::init(0, 0, 0)
+_ = Call 22($i3, -2, 8)
+$g1 = Call redis::config(-1, 0, 0)
+_ = Call 22($g1, -1, 9)
+$g2 = Call redis::config(0, 0, 70000)
+_ = Call 22($g2, -1, 10)
+$c1 = Call redis::connect()
+_ = Call 22($c1, -2, 11)
+$a1 = Call redis::set_addr(0, 6379)
+_ = Call 22($a1, -1, 12)
+$a2 = Call redis::set_addr(LOCALHOST, 70000)
+_ = Call 22($a2, -1, 13)
+$p1 = Call redis::set_auth(3, 0)
+_ = Call 22($p1, -1, 14)
+$p2 = Call redis::set_auth(1000, 1000)
+_ = Call 22($p2, -1, 15)
+# nothing listens on this port
+$a3 = Call redis::set_addr(LOCALHOST, REFUSED_PORT)
+_ = Call 22($a3, 0, 16)
+$c2 = Call redis::connect()
+_ = Call 22($c2, -4, 17)
+$why = Call redis::cause()
+_ = Call 22($why, 7, 18)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(-5, 19)
+$why2 = Call redis::cause()
+_ = Call 22($why2, 1, 20)
+$a4 = Call redis::set_addr(LOCALHOST, PORT)
+_ = Call 22($a4, 0, 21)
+$c3 = Call redis::connect()
+_ = Call 22($c3, 0, 22)
+$s1 = Call redis::state()
+_ = Call 22($s1, 1, 23)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(1, 24)
+_ = Call 33(0, 43, PONG.off * 256 + PONG.len, 25)
+$e1 = Call redis::exec()
+_ = Call 22($e1, 0, 26)
+End 0
+
+# every byte value survives a SET / GET round trip
+# binary
+Func 36
+local %at = 0
+local %i = 1
+local %h = 2
+_ = Call 27(SET.off * 256 + SET.len, KBIN.off * 256 + KBIN.len, EMPTY.off * 256 + EMPTY.len)
+_ = Call 29(1, 30)
+_ = Call 26(GET.off * 256 + GET.len, KBIN.off * 256 + KBIN.len)
+_ = Call 29(1, 31)
+_ = Call 33(0, 36, EMPTY.off * 256 + EMPTY.len, 32)
+$b = Call redis::begin(3)
+_ = Call 24(SET.off * 256 + SET.len)
+_ = Call 24(KBIN.off * 256 + KBIN.len)
+%at = Call redis::arg(256)
+%i = 0
+Block
+Loop
+$d = CmpGt %i 255
+BrIf $d 1
+$v = Cast u8x1 %i
+$p = Add %at %i
+_ = RegionStore u8x1 0 $p $v
+%i = Add %i 1
+Br 0
+End
+End
+_ = Call 29(1, 33)
+_ = Call 33(0, 43, OK.off * 256 + OK.len, 34)
+_ = Call 26(GET.off * 256 + GET.len, KBIN.off * 256 + KBIN.len)
+_ = Call 29(1, 35)
+%h = Call 31(0, 36, 36)
+$l = Call redis::len(%h)
+_ = Call 22($l, 256, 37)
+%at = Call redis::str_off(%h)
+%i = 0
+Block
+Loop
+$d2 = CmpGt %i 255
+BrIf $d2 1
+$p2 = Add %at %i
+$x = RegionLoad u8x1 0 $p2
+$xw = Cast $x
+_ = Call 22($xw, %i, 38)
+%i = Add %i 1
+Br 0
+End
+End
+End 0
+
+# null values, integers, errors
+# values
+Func 37
+local %h = 0
+_ = Call 26(DEL.off * 256 + DEL.len, KMISS.off * 256 + KMISS.len)
+_ = Call 26(GET.off * 256 + GET.len, KMISS.off * 256 + KMISS.len)
+_ = Call 29(2, 40)
+%h = Call 31(1, 36, 41)
+$l = Call redis::len(%h)
+_ = Call 22($l, -1, 42)
+$o = Call redis::str_off(%h)
+_ = Call 22($o, -1, 43)
+# BLPOP that times out on the server answers with a null array
+$b = Call redis::begin(3)
+_ = Call 24(BLPOP.off * 256 + BLPOP.len)
+_ = Call 24(KMISS.off * 256 + KMISS.len)
+_ = Call 28(1)
+_ = Call 29(1, 44)
+%h = Call 31(0, 42, 45)
+$l2 = Call redis::len(%h)
+_ = Call 22($l2, -1, 46)
+$it = Call redis::item(%h, 0)
+_ = Call 22($it, -1, 47)
+# the 64-bit integer limits
+_ = Call 26(DEL.off * 256 + DEL.len, KNUM.off * 256 + KNUM.len)
+$b2 = Call redis::begin(3)
+_ = Call 24(INCRBY.off * 256 + INCRBY.len)
+_ = Call 24(KNUM.off * 256 + KNUM.len)
+_ = Call 28(INT_MAX)
+_ = Call 29(2, 48)
+_ = Call 32(1, INT_MAX, 49)
+_ = Call 26(DEL.off * 256 + DEL.len, KNUM.off * 256 + KNUM.len)
+$b3 = Call redis::begin(3)
+_ = Call 24(INCRBY.off * 256 + INCRBY.len)
+_ = Call 24(KNUM.off * 256 + KNUM.len)
+_ = Call 28(INT_MIN)
+_ = Call 29(2, 50)
+_ = Call 32(1, INT_MIN, 51)
+# an error reply is a value; the connection stays usable
+_ = Call 25(NOSUCH.off * 256 + NOSUCH.len)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(2, 52)
+%h = Call 31(0, 45, 53)
+%h = Call redis::str_off(%h)
+$e = RegionLoad u8x1 0 %h
+$ew = Cast $e
+_ = Call 22($ew, 69, 54)
+_ = Call 33(1, 43, PONG.off * 256 + PONG.len, 55)
+$none = Call redis::reply(2)
+_ = Call 22($none, -1, 56)
+End 0
+
+# a command with 102 arguments, then flat and nested arrays
+# arrays
+Func 38
+local %i = 0
+local %h = 1
+local %e = 2
+local %m = 3
+_ = Call 26(DEL.off * 256 + DEL.len, KLIST.off * 256 + KLIST.len)
+$b = Call redis::begin(102)
+_ = Call 22($b, 0, 60)
+_ = Call 24(RPUSH.off * 256 + RPUSH.len)
+_ = Call 24(KLIST.off * 256 + KLIST.len)
+%i = 0
+Block
+Loop
+$d = CmpGt %i 99
+BrIf $d 1
+$v = Mul %i 3
+_ = Call 28($v)
+%i = Add %i 1
+Br 0
+End
+End
+_ = Call 26(LLEN.off * 256 + LLEN.len, KLIST.off * 256 + KLIST.len)
+$b2 = Call redis::begin(4)
+_ = Call 24(LRANGE.off * 256 + LRANGE.len)
+_ = Call 24(KLIST.off * 256 + KLIST.len)
+_ = Call 28(0)
+_ = Call 28(-1)
+_ = Call 29(4, 61)
+_ = Call 32(1, 100, 62)
+_ = Call 32(2, 100, 63)
+%h = Call 31(3, 42, 64)
+$l = Call redis::len(%h)
+_ = Call 22($l, 100, 65)
+%e = Call redis::item(%h, 99)
+$el = Call redis::len(%e)
+_ = Call 22($el, 3, 66)
+# "297"
+%m = Call redis::str_off(%e)
+$c0 = RegionLoad u8x1 0 %m
+$w0 = Cast $c0
+_ = Call 22($w0, 50, 67)
+$bad1 = Call redis::item(%h, 100)
+_ = Call 22($bad1, -1, 68)
+$bad2 = Call redis::item(%h, -1)
+_ = Call 22($bad2, -1, 69)
+
+# [1, [2, "a", []], null, 3]
+$b3 = Call redis::begin(3)
+_ = Call 24(EVAL.off * 256 + EVAL.len)
+_ = Call 24(NESTED.off * 256 + NESTED.len)
+_ = Call 28(0)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(2, 70)
+%h = Call 31(0, 42, 71)
+$n = Call redis::len(%h)
+_ = Call 22($n, 4, 72)
+%e = Call redis::item(%h, 0)
+$v0 = Call redis::int(%e)
+_ = Call 22($v0, 1, 73)
+%m = Call redis::item(%h, 1)
+$ml = Call redis::len(%m)
+_ = Call 22($ml, 3, 74)
+%e = Call redis::item(%m, 0)
+$v1 = Call redis::int(%e)
+_ = Call 22($v1, 2, 75)
+%e = Call redis::item(%m, 1)
+_ = Call 30(%e, A.off * 256 + A.len, 76)
+%e = Call redis::item(%m, 2)
+$k = Call redis::kind(%e)
+_ = Call 22($k, 42, 77)
+$zl = Call redis::len(%e)
+_ = Call 22($zl, 0, 78)
+%e = Call redis::item(%h, 2)
+$nl = Call redis::len(%e)
+_ = Call 22($nl, -1, 79)
+%e = Call redis::item(%h, 3)
+$v3 = Call redis::int(%e)
+_ = Call 22($v3, 3, 80)
+_ = Call 33(1, 43, PONG.off * 256 + PONG.len, 81)
+End 0
+
+# batches that were built wrongly are never sent
+# batches
+Func 39
+local %i = 0
+$b = Call redis::begin(2)
+_ = Call 24(GET.off * 256 + GET.len)
+_ = Call 29(-5, 90)
+$w = Call redis::cause()
+_ = Call 22($w, 2, 91)
+$s = Call redis::state()
+_ = Call 22($s, 1, 92)
+_ = Call 25(PING.off * 256 + PING.len)
+$x = Call redis::arg(1)
+_ = Call 22($x, -2, 93)
+_ = Call 29(-5, 94)
+$z = Call redis::begin(0)
+_ = Call 22($z, -1, 95)
+$r = Call redis::reset()
+_ = Call 22($r, 0, 96)
+$b2 = Call redis::begin(2)
+_ = Call 24(GET.off * 256 + GET.len)
+$big = Call redis::arg(2000000)
+_ = Call 22($big, -3, 97)
+_ = Call 29(-5, 98)
+# 1000 commands in one batch
+%i = 0
+Block
+Loop
+$d = CmpGt %i 999
+BrIf $d 1
+_ = Call 25(PING.off * 256 + PING.len)
+%i = Add %i 1
+Br 0
+End
+End
+_ = Call 29(1000, 99)
+$got = Call redis::received()
+_ = Call 22($got, 1000, 100)
+_ = Call 33(999, 43, PONG.off * 256 + PONG.len, 101)
+End 0
+
+# select_db
+Func 40
+local %h = 0
+$g = Call redis::config(0, 0, 7)
+_ = Call 22($g, 0, 110)
+$c = Call redis::connect()
+_ = Call 22($c, 0, 111)
+_ = Call 27(SET.off * 256 + SET.len, KDB.off * 256 + KDB.len, DB_SEVEN.off * 256 + DB_SEVEN.len)
+_ = Call 29(1, 112)
+$g0 = Call redis::config(0, 0, 0)
+$c0 = Call redis::connect()
+_ = Call 22($c0, 0, 113)
+_ = Call 26(GET.off * 256 + GET.len, KDB.off * 256 + KDB.len)
+_ = Call 29(1, 114)
+%h = Call 31(0, 36, 115)
+$l = Call redis::len(%h)
+_ = Call 22($l, -1, 116)
+$g1 = Call redis::config(0, 0, 7)
+$c1 = Call redis::connect()
+_ = Call 26(GET.off * 256 + GET.len, KDB.off * 256 + KDB.len)
+_ = Call 26(DEL.off * 256 + DEL.len, KDB.off * 256 + KDB.len)
+_ = Call 29(2, 117)
+_ = Call 33(0, 36, DB_SEVEN.off * 256 + DB_SEVEN.len, 118)
+# a database the server does not have
+$g2 = Call redis::config(0, 0, 9999)
+$c2 = Call redis::connect()
+_ = Call 22($c2, -8, 119)
+$w = Call redis::cause()
+_ = Call 22($w, 8, 120)
+$s = Call redis::state()
+_ = Call 22($s, 0, 121)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(-5, 122)
+$g3 = Call redis::config(0, 0, 0)
+$c3 = Call redis::connect()
+_ = Call 22($c3, 0, 123)
+End 0
+
+# auth
+Func 41
+local %at = 0
+$b = Call redis::begin(7)
+_ = Call 24(ACL.off * 256 + ACL.len)
+_ = Call 24(SETUSER.off * 256 + SETUSER.len)
+_ = Call 24(USER.off * 256 + USER.len)
+_ = Call 24(RULE_ON.off * 256 + RULE_ON.len)
+_ = Call 24(RULE_PW.off * 256 + RULE_PW.len)
+_ = Call 24(RULE_KEYS.off * 256 + RULE_KEYS.len)
+_ = Call 24(RULE_CMDS.off * 256 + RULE_CMDS.len)
+_ = Call 29(1, 130)
+_ = Call 33(0, 43, OK.off * 256 + OK.len, 131)
+%at = Call redis::set_auth(7, 11)
+_ = Call 23(%at, CREDS.off * 256 + CREDS.len)
+$c = Call redis::connect()
+_ = Call 22($c, 0, 132)
+_ = Call 26(ACL.off * 256 + ACL.len, WHOAMI.off * 256 + WHOAMI.len)
+_ = Call 29(1, 133)
+_ = Call 33(0, 36, USER.off * 256 + USER.len, 134)
+%at = Call redis::set_auth(7, 8)
+_ = Call 23(%at, BADCREDS.off * 256 + BADCREDS.len)
+$c2 = Call redis::connect()
+_ = Call 22($c2, -7, 135)
+$w = Call redis::cause()
+_ = Call 22($w, 8, 136)
+$s = Call redis::state()
+_ = Call 22($s, 0, 137)
+$p = Call redis::set_auth(0, 0)
+$c3 = Call redis::connect()
+_ = Call 22($c3, 0, 138)
+_ = Call 27(ACL.off * 256 + ACL.len, DELUSER.off * 256 + DELUSER.len, USER.off * 256 + USER.len)
+_ = Call 29(1, 139)
+_ = Call 32(0, 1, 140)
+End 0
+
+# stale connections and reply deadlines
+# deadlines
+Func 42
+local %id = 0
+local %h = 1
+# the server closes the idle connection: the next batch is reported "not sent"
+_ = Call 26(CLIENT.off * 256 + CLIENT.len, ID.off * 256 + ID.len)
+_ = Call 29(1, 150)
+%h = Call 31(0, 58, 151)
+%id = Call redis::int(%h)
+$b = Call redis::begin(5)
+_ = Call 24(CLIENT.off * 256 + CLIENT.len)
+_ = Call 24(KILL.off * 256 + KILL.len)
+_ = Call 24(ID.off * 256 + ID.len)
+_ = Call 28(%id)
+_ = Call 24(SKIPME.off * 256 + SKIPME.len)
+$x = Call redis::arg(1)
+_ = Call 22($x, -2, 152)
+$r = Call redis::reset()
+$b2 = Call redis::begin(6)
+_ = Call 24(CLIENT.off * 256 + CLIENT.len)
+_ = Call 24(KILL.off * 256 + KILL.len)
+_ = Call 24(ID.off * 256 + ID.len)
+_ = Call 28(%id)
+_ = Call 24(SKIPME.off * 256 + SKIPME.len)
+_ = Call 24(NO.off * 256 + NO.len)
+_ = Call 29(1, 153)
+_ = Call 32(0, 1, 154)
+_ = Call 34(100)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(-5, 155)
+$w = Call redis::cause()
+_ = Call 22($w, 4, 156)
+$s = Call redis::state()
+_ = Call 22($s, 0, 157)
+# reply deadline: the late answer must never be read as another reply
+$g = Call redis::config(0, 100, 0)
+$c = Call redis::connect()
+_ = Call 22($c, 0, 158)
+_ = Call 26(DEL.off * 256 + DEL.len, KMISS.off * 256 + KMISS.len)
+$b3 = Call redis::begin(3)
+_ = Call 24(BLPOP.off * 256 + BLPOP.len)
+_ = Call 24(KMISS.off * 256 + KMISS.len)
+_ = Call 28(1)
+_ = Call 29(-6, 159)
+$w2 = Call redis::cause()
+_ = Call 22($w2, 3, 160)
+$got = Call redis::received()
+_ = Call 22($got, 1, 161)
+$s2 = Call redis::state()
+_ = Call 22($s2, 0, 162)
+$g2 = Call redis::config(0, 2000, 0)
+$c2 = Call redis::connect()
+_ = Call 22($c2, 0, 163)
+_ = Call 25(PING.off * 256 + PING.len)
+_ = Call 29(1, 164)
+_ = Call 33(0, 43, PONG.off * 256 + PONG.len, 165)
+$cl = Call redis::close()
+_ = Call 22($cl, 0, 166)
+$cl2 = Call redis::close()
+_ = Call 22($cl2, 0, 167)
+End 0
+
+$fn_main = Func redis_server_test::main
+RegionNew u8x1 2 64
+_ = Call 35()
+_ = Call 36()
+_ = Call 37()
+_ = Call 38()
+_ = Call 39()
+_ = Call 40()
+_ = Call 41()
+_ = Call 42()
+$pass = ConstI64 0
+End $pass
+
+output $fn_main

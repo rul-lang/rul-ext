@@ -1,0 +1,9 @@
+[package]
+name = "redis"
+version = "0.1.0"
+repository = "https://github.com/rul-lang/rul-ext"
+subdir = "redis"
+entry_module = "redis.rul"
+cap = "0xc8"
+stdlib_deps = []
+description = "Pure-Rul RESP2 (Redis) client: binary-safe arguments, pipelining, AUTH and SELECT, connect and reply deadlines, no automatic resend (CAP_NET | CAP_CLOCK | CAP_DIVERGE, no FFI)"
